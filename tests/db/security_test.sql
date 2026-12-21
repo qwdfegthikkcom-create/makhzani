@@ -13,6 +13,9 @@ insert into auth.users(id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'owner-a@example.com'),
   ('00000000-0000-0000-0000-00000000000b', 'owner-b@example.com'),
   ('00000000-0000-0000-0000-00000000000c', 'admin@example.com');
+do $$ begin
+  if exists (select 1 from auth.users where email_confirmed_at is not null) then raise exception 'الحساب تأكد تلقائياً'; end if;
+end $$;
 insert into public.platform_admins(user_id) values ('00000000-0000-0000-0000-00000000000c');
 
 -- ===== مالك A =====
