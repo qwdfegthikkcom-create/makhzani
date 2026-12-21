@@ -227,8 +227,11 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
   body>*:not(#print-area){display:none!important}
   #print-area{display:block!important}
   .labels{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
-  .label{height:34mm;padding:2mm 3mm;display:flex;flex-direction:column;align-items:center;justify-content:center;break-inside:avoid;border:0.2mm dashed #bbb;color:#000;font-family:inherit}
-  .label b{font-size:10pt;line-height:1.15;text-align:center;max-height:2.3em;overflow:hidden}
-  .label svg{width:100%;height:20mm}
-  .label span{font-size:7.5pt}
+  .label{height:34mm;padding:2mm;display:flex;align-items:center;gap:2mm;break-inside:avoid;border:0.2mm dashed #bbb;color:#000;font-family:inherit}
+  .label .lq{flex:none;width:26mm;height:26mm;background:#fff}
+  .label .lq svg{width:26mm;height:26mm;display:block}
+  .label .lt{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1mm}
+  .label b{font-size:9.5pt;line-height:1.15;text-align:center;max-height:2.3em;overflow:hidden}
+  .label .lt svg{width:100%;height:13mm}
+  .label span{font-size:7pt;text-align:center}
 }

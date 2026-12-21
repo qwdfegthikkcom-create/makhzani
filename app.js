@@ -966,7 +966,12 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter') { if (wedgeBuf.length >= 4) { const c = wedgeBuf; wedgeBuf = ''; e.preventDefault(); wedgeFn(c); } return; }
   if (e.key.length === 1) wedgeBuf += e.key;
 });
-const findByCode = (list, code) => list.find(i => i.barcode && i.barcode === String(code).trim());
+const findByCode = (list, code) => {
+  const c = String(code).trim();
+  const m = c.match(/#\/q\/([0-9a-f-]{36})/i);
+  if (m) return list.find(i => i.id === m[1]);
+  return list.find(i => i.barcode && i.barcode === c);
+};
 
 /* ---------- طباعة ملصقات الباركود ---------- */
 routes.labels = async () => {
@@ -977,7 +982,7 @@ routes.labels = async () => {
     const missing = items.filter(i => !i.barcode).length;
     const counts = store.get('mk-label-counts', {});
     $('#main').innerHTML = `<div class="stack">
-      <div class="note">اختار المواد وعدد الملصقات لكل وحدة، واطبعهن على ورق ملصقات A4 (24 ملصق بالورقة) أو ورق عادي وقصهن. الصق الملصق على <b>رف المادة</b> أو على الكارتون.</div>
+      <div class="note">كل ملصق بيه <b>QR</b> ينقرا بكاميرة أي موبايل (آيفون أو أندرويد) ويفتح المادة مباشرة، و<b>باركود</b> لأجهزة السكانر. اطبعهن على ورق ملصقات A4 (24 بالورقة) أو ورق عادي وقصهن، والصقهن على رف المادة أو الكارتون.</div>
       ${missing ? `<div class="note warn banner"><span>${missing} مادة ما عدها باركود</span><button class="btn sm" id="gen">إنشاء باركود إلهن</button></div>` : ''}
       <div class="banner"><button class="btn ghost sm" id="all1">كل وحدة 1</button><button class="btn ghost sm" id="none">صفّر الكل</button></div>
       <div class="list">${items.map(i => `<div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted num">${i.barcode ? esc(i.barcode) : 'ماكو باركود'}</div></div>
@@ -998,9 +1003,11 @@ routes.labels = async () => {
 };
 async function printLabels(list) {
   const svgs = {};
-  for (const it of list) if (!svgs[it.id]) svgs[it.id] = await barcodeSvg(it.barcode, { height: 46, width: 1.8, fontSize: 13, margin: 2, marginLeft: 14, marginRight: 6 });
+  for (const it of list) if (it.barcode && !svgs[it.id]) svgs[it.id] = await barcodeSvg(it.barcode, { height: 46, width: 1.8, fontSize: 13, margin: 2, marginLeft: 14, marginRight: 6 });
   let area = $('#print-area'); if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
-  area.innerHTML = `<div class="labels">${list.map(it => `<div class="label"><b>${esc(it.name)}</b>${svgs[it.id]}<span>${esc(S.rest?.name || '')} · ${esc(it.unit)}</span></div>`).join('')}</div>`;
+  const qrs = {};
+  for (const it of list) if (!qrs[it.id]) qrs[it.id] = qrSvg(BASE + '#/q/' + it.id);
+  area.innerHTML = `<div class="labels">${list.map(it => `<div class="label"><div class="lq">${qrs[it.id]}</div><div class="lt"><b>${esc(it.name)}</b>${it.barcode ? svgs[it.id] : ''}<span>${esc(S.rest?.name || '')} · ${esc(it.unit)}</span></div></div>`).join('')}</div>`;
   setTimeout(() => window.print(), 300);
 }
 
@@ -1314,7 +1321,7 @@ async function staffHome(args) {
   if (sub === 'item' && args[1]) {
     const it = S.sItems.find(i => i.id === args[1]);
     history.replaceState(null, '', '#/s');
-    if (it) qtySheet(it); else toast('المادة غير موجودة', 'danger');
+    if (it) qtySheet(it, '1'); else toast('المادة غير موجودة', 'danger');
   }
 }
 function qtySheet(it, init) {
