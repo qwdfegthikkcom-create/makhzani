@@ -180,6 +180,7 @@ function render() {
     if (S.mode === 'owner') return go('#/move/out/' + args[0]);
     store.set('mk-pending-item', args[0]); return go('#/');
   }
+  if (name === 'staff-login' && S.mode !== 'staff') return staffLogin(args[0]);
   if (S.mode === 'staff') {
     if (name !== 's') return go('#/s');
     return staffHome(args);
@@ -275,7 +276,7 @@ async function startOwner() {
   if (S.rest) await enterRestaurant();
   const pi = store.get('mk-pending-item', null);
   if (pi && S.rest) { store.del('mk-pending-item'); return go('#/move/out/' + pi); }
-  if (!location.hash || /^#\/?(login|signup|staff-login)?$/.test(location.hash)) go('#/home'); else render();
+  if (!location.hash || /^#\/?(login|signup)?$/.test(location.hash)) go('#/home'); else render();
 }
 async function enterRestaurant() {
   store.set('mk-rid', S.rest.id);
@@ -885,13 +886,13 @@ async function staffLogin(codeArg) {
     dots();
     $('#bk').onclick = pickName;
     const submit = async () => {
-      if (pin.length < 4) return;
+      if (pin.length < 4) { $('#perr').innerHTML = '<span style="color:var(--bad)">الرمز 4 أرقام على الأقل</span>'; return; }
       $('#perr').innerHTML = '<span class="muted">لحظة…</span>';
       try {
         const r = await API.staffLogin(code, s.staff_id, pin);
         if (!r.ok) { pin = ''; dots(); $('#perr').innerHTML = `<span style="color:var(--bad)">${esc(r.error)}</span>`; if (navigator.vibrate) navigator.vibrate(150); return; }
         S.staff = { token: r.token, name: r.name, role: r.role, restaurant: r.restaurant_name, code };
-        store.set('mk-staff', S.staff); S.mode = 'staff';
+        store.set('mk-staff', S.staff); S.mode = 'staff'; API.unlisten();
         const pi = store.get('mk-pending-item', null);
         if (pi) { store.del('mk-pending-item'); return go('#/s/item/' + pi); }
         go('#/s');
