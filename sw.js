@@ -1,6 +1,6 @@
 /* مخزني — Service Worker: يشتغل بدون نت + يستقبل الإشعارات */
-const VERSION = 'mk-v5';
-const SHELL = ['./', 'index.html', 'styles.css', 'api.js', 'app.js', 'vendor/supabase.js', 'vendor/qrcode.js',
+const VERSION = 'mk-v6';
+const SHELL = ['./', 'index.html', 'styles.css', 'api.js', 'app.js', 'vendor/supabase.js', 'vendor/qrcode.js', 'vendor/html5-qrcode.min.js', 'vendor/jsbarcode.min.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
 self.addEventListener('install', e => {

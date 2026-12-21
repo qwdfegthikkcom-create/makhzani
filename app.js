@@ -455,6 +455,7 @@ routes.items = async () => {
       const list = S.items.filter(i => !!i.archived === itemFilter.archived && (!itemFilter.cat || i.category === itemFilter.cat) && (!q || i.name.includes(q) || i.category.includes(q)));
       $('#main').innerHTML = `
         <div class="stack">
+          <div class="row2"><button class="btn ghost sm" id="iscan">📷 مسح باركود</button><a class="btn ghost sm" href="#/labels">🖨️ طباعة الباركودات</a></div>
           <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(itemFilter.q)}" autocomplete="off"></div>
           <div class="chips"><button class="chip ${!itemFilter.cat && !itemFilter.archived ? 'on' : ''}" data-cat="">الكل</button>${cats.map(c => `<button class="chip ${itemFilter.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}<button class="chip ${itemFilter.archived ? 'on' : ''}" data-arch="1">المؤرشفة</button></div>
           <div class="list">${list.length ? list.map(itemRow).join('') : `<div class="empty">${S.items.length ? 'ماكو نتائج' : 'ما ضفت مواد بعد. اضغط + حتى تضيف أول مادة.'}</div>`}</div>
@@ -464,6 +465,12 @@ routes.items = async () => {
       $$('[data-cat]').forEach(b => b.onclick = () => { itemFilter.cat = b.dataset.cat; itemFilter.archived = false; draw(); });
       $('[data-arch]').onclick = () => { itemFilter.archived = !itemFilter.archived; itemFilter.cat = ''; draw(); };
       $('#add') && ($('#add').onclick = () => itemForm());
+      $('#iscan').onclick = async () => {
+        const c = await scanBarcode(); if (!c) return;
+        const it = findByCode(S.items, c);
+        if (it) go('#/item/' + it.id);
+        else if (canWrite() && await confirmBox(`الباركود ${c} مو مربوط بأي مادة. تضيفه لمادة جديدة؟`, 'مادة جديدة')) itemForm({ barcode: c });
+      };
     };
     draw();
   } catch (e) { failBox(e); }
@@ -488,12 +495,17 @@ function itemForm(it = {}) {
         <label class="f">نبهني إذا نزل تحت<small>الحد الأدنى للطلب</small><input class="input" id="i-min" type="number" inputmode="decimal" min="0" step="any" value="${it.min_qty ?? ''}" placeholder="0"></label>
         <label class="f">سحب كبير إذا تجاوز<small>كمية بالمرة الوحدة</small><input class="input" id="i-alert" type="number" inputmode="decimal" min="0" step="any" value="${it.alert_qty ?? ''}" placeholder="بدون"></label>
       </div>
+      <label class="f">الباركود <small>(امسح باركود المنتج، أو خلي النظام ينشئ واحد)</small>
+        <div class="row2"><input class="input num" id="i-bc" maxlength="40" value="${esc(it.barcode || '')}" autocomplete="off" inputmode="numeric">
+        <div class="row2"><button type="button" class="btn ghost sm" id="i-scan">📷 مسح</button><button type="button" class="btn ghost sm" id="i-gen">إنشاء</button></div></div></label>
       <label class="f">تاريخ انتهاء الصلاحية <small>(اختياري)</small><input class="input" id="i-exp" type="date" value="${esc(it.expiry_date || '')}"></label>
       <label class="switch"><span><b>مادة مهمة / غالية</b><br><small class="muted">كل سحب منها ينبهك حتى لو طافي تنبيه السحوبات العادية</small></span><input type="checkbox" id="i-crit" ${it.is_critical ? 'checked' : ''}></label>
       ${!isNew ? `<label class="switch"><span><b>أرشفة المادة</b><br><small class="muted">تختفي من القوائم وتبقى بالسجل</small></span><input type="checkbox" id="i-arch" ${it.archived ? 'checked' : ''}></label>` : ''}
       <div id="i-err"></div>
       <button class="btn block" id="i-save">${isNew ? 'إضافة' : 'حفظ'}</button>
     </form>`, el => {
+    $('#i-gen', el).onclick = () => { $('#i-bc', el).value = ean13(); };
+    $('#i-scan', el).onclick = async () => { const c = await scanBarcode('امسح باركود المنتج'); if (c) $('#i-bc', el).value = c; };
     $('#itf', el).onsubmit = e => {
       e.preventDefault();
       const name = $('#i-name').value.trim();
@@ -503,7 +515,7 @@ function itemForm(it = {}) {
           id: it.id, name, category: $('#i-cat').value.trim(), unit: $('#i-unit').value.trim(),
           cost_price: $('#i-cost').value, cost_currency: $('#i-cur').value, min_qty: $('#i-min').value,
           alert_qty: $('#i-alert').value, expiry_date: $('#i-exp').value, is_critical: $('#i-crit').checked,
-          archived: $('#i-arch')?.checked,
+          archived: $('#i-arch')?.checked, barcode: $('#i-bc').value,
         });
         const open = +($('#i-open')?.value || 0);
         if (isNew && open > 0) await API.move(rid(), { item_id: saved.id, type: 'in', qty: open, reason: 'رصيد افتتاحي' });
@@ -535,6 +547,9 @@ routes.item = async id => {
         <a class="action out" href="#/move/out/${it.id}">${I.out}<span>سحب</span></a>
         <a class="action" href="#/move/waste/${it.id}" style="color:var(--bad)">${I.trash}<span style="color:var(--ink)">تالف</span></a>
       </div>` : ''}
+      <div class="card" style="margin-top:10px;text-align:center">${it.barcode
+        ? `<div id="bcimg" class="bc-img"></div><div class="row2" style="margin-top:8px"><button class="btn ghost sm" id="bcpr">🖨️ طباعة ملصقات</button><button class="btn ghost sm" id="ed2">${I.edit} تغيير الباركود</button></div>`
+        : `<p class="muted" style="margin:0 0 10px">هاي المادة ما عدها باركود</p><div class="row2"><button class="btn sm" id="bcgen">إنشاء باركود</button><button class="btn ghost sm" id="bcscan">📷 ربط باركود المنتج</button></div>`}</div>
       <div class="row2" style="margin-top:10px">
         <button class="btn ghost" id="ed">${I.edit} تعديل</button>
         <button class="btn ghost" id="qrb">${I.qr} كود الرف</button>
@@ -543,6 +558,16 @@ routes.item = async id => {
       <div class="list">${moves.length ? moves.map(m => moveRow(m, true)).join('') : '<div class="empty">ماكو حركات</div>'}</div>`;
     bindMoveRows(moves);
     $('#ed').onclick = () => itemForm(it);
+    if (it.barcode) {
+      barcodeSvg(it.barcode).then(h => { const b = $('#bcimg'); if (b) b.innerHTML = h; }).catch(() => {});
+      $('#ed2').onclick = () => itemForm(it);
+      $('#bcpr').onclick = () => sheet(`<h3>طباعة ملصقات: ${esc(it.name)}</h3><form class="stack" id="lpf"><label class="f">كم ملصق؟<input class="input num" id="lp-n" type="number" min="1" max="200" value="1" inputmode="numeric"></label><button class="btn block">🖨️ طباعة</button></form>`, el => {
+        $('#lpf', el).onsubmit = e => { e.preventDefault(); const n = Math.min(200, Math.max(1, parseInt($('#lp-n', el).value) || 1)); closeSheet(); printLabels(Array(n).fill(it)); };
+      });
+    } else {
+      $('#bcgen').onclick = () => busy($('#bcgen'), async () => { await API.generateBarcodes(rid(), [it.id]); toast('انعمل الباركود ✓', 'ok'); S.itemsAt = 0; routes.item(it.id); });
+      $('#bcscan').onclick = async () => { const c = await scanBarcode('امسح باركود المنتج'); if (!c) return; busy(null, async () => { await API.saveItem(rid(), { ...it, barcode: c }); toast('انربط الباركود ✓', 'ok'); S.itemsAt = 0; routes.item(it.id); }); };
+    }
     $('#qrb').onclick = () => {
       const url = BASE + '#/q/' + it.id;
       sheet(`<h3>كود الرف: ${esc(it.name)}</h3><div class="qr-box"><div class="qr">${qrSvg(url)}</div>
@@ -603,6 +628,7 @@ routes.move = async (type = 'out', itemId) => {
     const draw = () => {
       $('#main').innerHTML = `<form class="stack" id="mf" novalidate>
         <div class="seg">${['out', 'in', 'waste'].map(t => `<button type="button" class="${t} ${t === type ? 'on' : ''}" data-t="${t}">${TYPE[t].t}</button>`).join('')}</div>
+        <button type="button" class="btn ghost sm" id="m-scan">📷 اختار المادة بمسح الباركود</button>
         <label class="f">المادة
           <select class="input" id="m-item"><option value="">اختار المادة…</option>${items.map(i => `<option value="${i.id}" ${sel?.id === i.id ? 'selected' : ''}>${esc(i.name)} — ${fmt(i.stock)} ${esc(i.unit)}</option>`).join('')}</select>
         </label>
@@ -616,6 +642,12 @@ routes.move = async (type = 'out', itemId) => {
       let reason = '';
       $$('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; draw(); $('.topbar .title b').textContent = TYPE[type].t; });
       $$('[data-r]').forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); $$('[data-r]').forEach(x => x.classList.remove('on')); if (on) b.classList.add('on'); reason = on ? b.dataset.r : ''; });
+      $('#m-scan').onclick = async () => {
+        const c = await scanBarcode(); if (!c) return;
+        const it = findByCode(items, c);
+        if (!it) return toast('هذا الباركود مو مربوط بأي مادة', 'danger');
+        sel = it; draw(); $('#m-qty').value = 1; $('#m-qty').focus();
+      };
       $('#m-item').onchange = () => { sel = items.find(i => i.id === $('#m-item').value) || null; const q = $('#m-qty').value; draw(); $('#m-qty').value = q; };
       $('#mf').onsubmit = e => {
         e.preventDefault();
@@ -866,6 +898,111 @@ routes.settings = () => {
     });
   };
 };
+
+/* ================= الباركود ================= */
+const loaded = {};
+function loadScript(src) {
+  return loaded[src] || (loaded[src] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res;
+    s.onerror = () => { delete loaded[src]; rej(new Error('ما انحملت أداة الباركود، تأكد من النت')); };
+    document.head.appendChild(s);
+  }));
+}
+function ean13() {
+  let b = '2'; for (let i = 0; i < 11; i++) b += Math.floor(Math.random() * 10);
+  let s = 0; for (let i = 0; i < 12; i++) s += +b[i] * (i % 2 ? 3 : 1);
+  return b + ((10 - s % 10) % 10);
+}
+async function barcodeSvg(code, opts = {}) {
+  await loadScript('vendor/jsbarcode.min.js');
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const fmt = /^\d{13}$/.test(code) ? 'EAN13' : 'CODE128';
+  try { window.JsBarcode(el, code, { format: fmt, width: 2, height: 60, fontSize: 16, margin: 6, marginLeft: 16, background: '#ffffff', ...opts }); }
+  catch { window.JsBarcode(el, code, { format: 'CODE128', width: 2, height: 60, fontSize: 16, margin: 6, marginLeft: 16, background: '#ffffff', ...opts }); }
+  return el.outerHTML;
+}
+// مسح بكاميرة الموبايل: يرجع الرقم أو null
+function scanBarcode(title = 'وجّه الكاميرة على الباركود') {
+  return new Promise(resolve => {
+    const root = document.createElement('div');
+    root.className = 'scan-overlay';
+    root.innerHTML = `<div class="scan-top"><b>${esc(title)}</b><button class="icon-btn" id="sc-x" aria-label="سد">✕</button></div>
+      <div id="sc-reader"></div>
+      <div class="scan-bottom"><div id="sc-msg" class="small">لحظة، دنشغّل الكاميرة…</div>
+      <form id="sc-f" class="row2" style="margin-top:10px"><input class="input num" id="sc-in" inputmode="numeric" placeholder="أو اكتب رقم الباركود" autocomplete="off"><button class="btn">تمام</button></form></div>`;
+    document.body.appendChild(root);
+    let qr = null, done = false;
+    const finish = async code => {
+      if (done) return; done = true;
+      try { if (qr) { await qr.stop(); qr.clear(); } } catch { /* ignore */ }
+      root.remove(); resolve(code);
+    };
+    $('#sc-x', root).onclick = () => finish(null);
+    $('#sc-f', root).onsubmit = e => { e.preventDefault(); const v = $('#sc-in', root).value.trim(); if (v) finish(v); };
+    loadScript('vendor/html5-qrcode.min.js').then(async () => {
+      if (done) return;
+      const F = window.Html5QrcodeSupportedFormats;
+      qr = new window.Html5Qrcode('sc-reader', { formatsToSupport: [F.EAN_13, F.EAN_8, F.CODE_128, F.UPC_A, F.UPC_E, F.CODE_39, F.ITF, F.QR_CODE], verbose: false });
+      const box = Math.min(window.innerWidth - 40, 320);
+      await qr.start({ facingMode: 'environment' }, { fps: 12, qrbox: { width: box, height: Math.round(box * 0.6) }, aspectRatio: 1.0 },
+        text => { beep('ok'); finish(text.trim()); }, () => {});
+      $('#sc-msg', root).textContent = 'حط الباركود داخل المربع';
+    }).catch(err => {
+      const m = String(err?.message || err);
+      $('#sc-msg', root).innerHTML = /Permission|NotAllowed/i.test(m)
+        ? '<b>الكاميرة مقفولة.</b> اسمح للموقع يستخدم الكاميرة من إعدادات المتصفح، أو اكتب الرقم تحت.'
+        : 'ما اشتغلت الكاميرة. اكتب رقم الباركود تحت.';
+    });
+  });
+}
+// أجهزة مسح الباركود (السكانر): تكتب الرقم بسرعة وتضغط Enter
+let wedgeBuf = '', wedgeAt = 0, wedgeFn = null;
+document.addEventListener('keydown', e => {
+  if (!wedgeFn) return;
+  const t = e.target; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
+  const now = Date.now();
+  if (now - wedgeAt > 80) wedgeBuf = '';
+  wedgeAt = now;
+  if (e.key === 'Enter') { if (wedgeBuf.length >= 4) { const c = wedgeBuf; wedgeBuf = ''; e.preventDefault(); wedgeFn(c); } return; }
+  if (e.key.length === 1) wedgeBuf += e.key;
+});
+const findByCode = (list, code) => list.find(i => i.barcode && i.barcode === String(code).trim());
+
+/* ---------- طباعة ملصقات الباركود ---------- */
+routes.labels = async () => {
+  shell('items', '<div class="empty">لحظة…</div>', { back: '#/items', title: 'طباعة الباركودات' });
+  try {
+    await loadItems(true);
+    const items = S.items.filter(i => !i.archived);
+    const missing = items.filter(i => !i.barcode).length;
+    const counts = store.get('mk-label-counts', {});
+    $('#main').innerHTML = `<div class="stack">
+      <div class="note">اختار المواد وعدد الملصقات لكل وحدة، واطبعهن على ورق ملصقات A4 (24 ملصق بالورقة) أو ورق عادي وقصهن. الصق الملصق على <b>رف المادة</b> أو على الكارتون.</div>
+      ${missing ? `<div class="note warn banner"><span>${missing} مادة ما عدها باركود</span><button class="btn sm" id="gen">إنشاء باركود إلهن</button></div>` : ''}
+      <div class="banner"><button class="btn ghost sm" id="all1">كل وحدة 1</button><button class="btn ghost sm" id="none">صفّر الكل</button></div>
+      <div class="list">${items.map(i => `<div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted num">${i.barcode ? esc(i.barcode) : 'ماكو باركود'}</div></div>
+        <input class="input num" type="number" min="0" max="200" inputmode="numeric" data-lc="${i.id}" value="${i.barcode ? (counts[i.id] ?? 1) : 0}" ${i.barcode ? '' : 'disabled'} aria-label="عدد ملصقات ${esc(i.name)}"></div>`).join('') || '<div class="empty">ضيف مواد أولاً</div>'}</div>
+      <button class="btn block" id="pr">🖨️ طباعة</button>
+    </div>`;
+    $('#gen') && ($('#gen').onclick = () => busy($('#gen'), async () => { const n = await API.generateBarcodes(rid()); toast(`انعمل باركود لـ ${n} مادة ✓`, 'ok'); S.itemsAt = 0; routes.labels(); }));
+    $('#all1').onclick = () => $$('[data-lc]:not([disabled])').forEach(i => i.value = 1);
+    $('#none').onclick = () => $$('[data-lc]').forEach(i => i.value = 0);
+    $('#pr').onclick = () => busy($('#pr'), async () => {
+      const c = {}; const jobs = [];
+      $$('[data-lc]').forEach(inp => { const n = Math.min(200, Math.max(0, parseInt(inp.value) || 0)); c[inp.dataset.lc] = n; const it = items.find(x => x.id === inp.dataset.lc); for (let k = 0; k < n; k++) jobs.push(it); });
+      store.set('mk-label-counts', c);
+      if (!jobs.length) return toast('اختار عدد ملصقات لمادة وحدة على الأقل', 'danger');
+      await printLabels(jobs);
+    });
+  } catch (e) { failBox(e); }
+};
+async function printLabels(list) {
+  const svgs = {};
+  for (const it of list) if (!svgs[it.id]) svgs[it.id] = await barcodeSvg(it.barcode, { height: 46, width: 1.8, fontSize: 13, margin: 2, marginLeft: 14, marginRight: 6 });
+  let area = $('#print-area'); if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
+  area.innerHTML = `<div class="labels">${list.map(it => `<div class="label"><b>${esc(it.name)}</b>${svgs[it.id]}<span>${esc(S.rest?.name || '')} · ${esc(it.unit)}</span></div>`).join('')}</div>`;
+  setTimeout(() => window.print(), 300);
+}
 
 /* ================= لوحة تحكم صاحب المنصة ================= */
 const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
@@ -1155,6 +1292,7 @@ async function staffHome(args) {
     const q = sQ.trim();
     const list = S.sItems.filter(i => (!sCat || i.category === sCat) && (!q || i.name.includes(q)));
     $('#main').innerHTML = `<div class="stack">
+      <button class="btn block scan-big" id="sscan">📷 مسح باركود</button>
       <div class="seg">${['out', 'waste', ...(roleIn ? ['in'] : [])].map(t => `<button class="${t} ${sType === t ? 'on' : ''}" data-t="${t}">${TYPE[t].t}</button>`).join('')}</div>
       <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(sQ)}" autocomplete="off"></div>
       ${cats.length > 1 ? `<div class="chips"><button class="chip ${!sCat ? 'on' : ''}" data-c="">الكل</button>${cats.map(c => `<button class="chip ${sCat === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
@@ -1164,7 +1302,13 @@ async function staffHome(args) {
     $$('[data-c]').forEach(b => b.onclick = () => { sCat = b.dataset.c; drawGrid(); });
     const qi = $('#q'); qi.oninput = () => { sQ = qi.value; const p = qi.selectionStart; drawGrid(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
     $$('[data-i]').forEach(b => b.onclick = () => qtySheet(S.sItems.find(i => i.id === b.dataset.i)));
+    $('#sscan').onclick = async () => { const c = await scanBarcode(); if (c) staffCode(c); };
   };
+  const staffCode = c => {
+    const it = findByCode(S.sItems, c);
+    if (it) qtySheet(it, '1'); else { toast(`الباركود ${c} مو مربوط بأي مادة. بلّغ المدير`, 'danger'); if (navigator.vibrate) navigator.vibrate([100, 60, 100]); }
+  };
+  wedgeFn = c => { if (S.mode === 'staff' && !$('.backdrop')) staffCode(c); };
   drawGrid();
   staffHome.redraw = drawGrid;
   if (sub === 'item' && args[1]) {
@@ -1173,8 +1317,8 @@ async function staffHome(args) {
     if (it) qtySheet(it); else toast('المادة غير موجودة', 'danger');
   }
 }
-function qtySheet(it) {
-  let v = '', reason = '';
+function qtySheet(it, init) {
+  let v = init || '', reason = '';
   const type = sType;
   sheet(`<h3>${TYPE[type].t}: ${esc(it.name)}</h3>
     <p class="muted small center" style="margin:-8px 0 0">الموجود: <span class="num">${fmt(it.stock)}</span> ${esc(it.unit)}</p>
@@ -1185,6 +1329,7 @@ function qtySheet(it) {
     <div class="chips">${REASONS[type].map(r => `<button class="chip" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
     <button class="btn block" id="go" style="margin-top:16px;min-height:56px;font-size:18px">تأكيد ${TYPE[type].t}</button>`, el => {
     const show = () => { $('#qv', el).textContent = v || '0'; };
+    show();
     $$('[data-k]', el).forEach(b => b.onclick = () => {
       const k = b.dataset.k;
       if (k === 'del') v = v.slice(0, -1);

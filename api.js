@@ -18,7 +18,10 @@
   function fail(error) {
     if (!error) return;
     const raw = error.message || String(error);
-    const e = new Error(MSG[raw] || raw);
+    let m = MSG[raw] || raw;
+    if (/items_barcode_per_restaurant/.test(raw)) m = 'هذا الباركود مستخدم لمادة ثانية بالمخزن';
+    else if (/items_barcode_check/.test(raw)) m = 'الباركود لازم يكون أرقام أو حروف إنگليزية (4 لـ40)';
+    const e = new Error(m);
     e.raw = raw;
     e.network = /failed to fetch|networkerror|load failed|network request failed/i.test(raw);
     e.expired = raw.includes('SESSION_EXPIRED');
@@ -57,10 +60,12 @@
         min_qty: +it.min_qty || 0, alert_qty: it.alert_qty ? +it.alert_qty : null, is_critical: !!it.is_critical,
         cost_price: +it.cost_price || 0, cost_currency: it.cost_currency || 'IQD',
         expiry_date: it.expiry_date || null, archived: !!it.archived,
+        barcode: (it.barcode || '').trim() || null,
       };
       if (it.id) return ok(await sb.from('items').update(row).eq('id', it.id).eq('restaurant_id', rid).select().single());
       return ok(await sb.from('items').insert({ ...row, restaurant_id: rid }).select().single());
     },
+    async generateBarcodes(rid, ids) { return ok(await sb.rpc('owner_generate_barcodes', { p_restaurant_id: rid, p_item_ids: ids || null })); },
     async addItems(rid, list) {
       return ok(await sb.from('items').insert(list.map(x => ({ ...x, restaurant_id: rid }))).select());
     },
