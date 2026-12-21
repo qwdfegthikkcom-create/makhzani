@@ -455,7 +455,7 @@ routes.items = async () => {
       const list = S.items.filter(i => !!i.archived === itemFilter.archived && (!itemFilter.cat || i.category === itemFilter.cat) && (!q || i.name.includes(q) || i.category.includes(q)));
       $('#main').innerHTML = `
         <div class="stack">
-          <div class="row2"><button class="btn ghost sm" id="iscan">📷 مسح باركود</button><a class="btn ghost sm" href="#/labels">🖨️ طباعة الباركودات</a></div>
+          <div class="row2"><button class="btn ghost sm" id="iscan">📷 مسح QR</button><a class="btn ghost sm" href="#/labels">🖨️ طباعة ملصقات QR</a></div>
           <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(itemFilter.q)}" autocomplete="off"></div>
           <div class="chips"><button class="chip ${!itemFilter.cat && !itemFilter.archived ? 'on' : ''}" data-cat="">الكل</button>${cats.map(c => `<button class="chip ${itemFilter.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}<button class="chip ${itemFilter.archived ? 'on' : ''}" data-arch="1">المؤرشفة</button></div>
           <div class="list">${list.length ? list.map(itemRow).join('') : `<div class="empty">${S.items.length ? 'ماكو نتائج' : 'ما ضفت مواد بعد. اضغط + حتى تضيف أول مادة.'}</div>`}</div>
@@ -469,7 +469,7 @@ routes.items = async () => {
         const c = await scanBarcode(); if (!c) return;
         const it = findByCode(S.items, c);
         if (it) go('#/item/' + it.id);
-        else if (canWrite() && await confirmBox(`الباركود ${c} مو مربوط بأي مادة. تضيفه لمادة جديدة؟`, 'مادة جديدة')) itemForm({ barcode: c });
+        else toast('هذا الكود مو لمادة من مخزنك', 'danger');
       };
     };
     draw();
@@ -495,17 +495,12 @@ function itemForm(it = {}) {
         <label class="f">نبهني إذا نزل تحت<small>الحد الأدنى للطلب</small><input class="input" id="i-min" type="number" inputmode="decimal" min="0" step="any" value="${it.min_qty ?? ''}" placeholder="0"></label>
         <label class="f">سحب كبير إذا تجاوز<small>كمية بالمرة الوحدة</small><input class="input" id="i-alert" type="number" inputmode="decimal" min="0" step="any" value="${it.alert_qty ?? ''}" placeholder="بدون"></label>
       </div>
-      <label class="f">الباركود <small>(امسح باركود المنتج، أو خلي النظام ينشئ واحد)</small>
-        <div class="row2"><input class="input num" id="i-bc" maxlength="40" value="${esc(it.barcode || '')}" autocomplete="off" inputmode="numeric">
-        <div class="row2"><button type="button" class="btn ghost sm" id="i-scan">📷 مسح</button><button type="button" class="btn ghost sm" id="i-gen">إنشاء</button></div></div></label>
       <label class="f">تاريخ انتهاء الصلاحية <small>(اختياري)</small><input class="input" id="i-exp" type="date" value="${esc(it.expiry_date || '')}"></label>
       <label class="switch"><span><b>مادة مهمة / غالية</b><br><small class="muted">كل سحب منها ينبهك حتى لو طافي تنبيه السحوبات العادية</small></span><input type="checkbox" id="i-crit" ${it.is_critical ? 'checked' : ''}></label>
       ${!isNew ? `<label class="switch"><span><b>أرشفة المادة</b><br><small class="muted">تختفي من القوائم وتبقى بالسجل</small></span><input type="checkbox" id="i-arch" ${it.archived ? 'checked' : ''}></label>` : ''}
       <div id="i-err"></div>
       <button class="btn block" id="i-save">${isNew ? 'إضافة' : 'حفظ'}</button>
     </form>`, el => {
-    $('#i-gen', el).onclick = () => { $('#i-bc', el).value = ean13(); };
-    $('#i-scan', el).onclick = async () => { const c = await scanBarcode('امسح باركود المنتج'); if (c) $('#i-bc', el).value = c; };
     $('#itf', el).onsubmit = e => {
       e.preventDefault();
       const name = $('#i-name').value.trim();
@@ -515,7 +510,7 @@ function itemForm(it = {}) {
           id: it.id, name, category: $('#i-cat').value.trim(), unit: $('#i-unit').value.trim(),
           cost_price: $('#i-cost').value, cost_currency: $('#i-cur').value, min_qty: $('#i-min').value,
           alert_qty: $('#i-alert').value, expiry_date: $('#i-exp').value, is_critical: $('#i-crit').checked,
-          archived: $('#i-arch')?.checked, barcode: $('#i-bc').value,
+          archived: $('#i-arch')?.checked, barcode: it.barcode,
         });
         const open = +($('#i-open')?.value || 0);
         if (isNew && open > 0) await API.move(rid(), { item_id: saved.id, type: 'in', qty: open, reason: 'رصيد افتتاحي' });
@@ -547,33 +542,18 @@ routes.item = async id => {
         <a class="action out" href="#/move/out/${it.id}">${I.out}<span>سحب</span></a>
         <a class="action" href="#/move/waste/${it.id}" style="color:var(--bad)">${I.trash}<span style="color:var(--ink)">تالف</span></a>
       </div>` : ''}
-      <div class="card" style="margin-top:10px;text-align:center">${it.barcode
-        ? `<div id="bcimg" class="bc-img"></div><div class="row2" style="margin-top:8px"><button class="btn ghost sm" id="bcpr">🖨️ طباعة ملصقات</button><button class="btn ghost sm" id="ed2">${I.edit} تغيير الباركود</button></div>`
-        : `<p class="muted" style="margin:0 0 10px">هاي المادة ما عدها باركود</p><div class="row2"><button class="btn sm" id="bcgen">إنشاء باركود</button><button class="btn ghost sm" id="bcscan">📷 ربط باركود المنتج</button></div>`}</div>
-      <div class="row2" style="margin-top:10px">
-        <button class="btn ghost" id="ed">${I.edit} تعديل</button>
-        <button class="btn ghost" id="qrb">${I.qr} كود الرف</button>
+      <div class="card" style="margin-top:10px;text-align:center">
+        <div class="qr-box" style="padding:0"><div class="qr" style="width:180px">${qrSvg(BASE + '#/q/' + it.id)}</div>
+        <p class="small muted" style="margin:0">صوّره بكاميرة أي موبايل، فتنفتح المادة للسحب مباشرة</p></div>
+        <div class="row2" style="margin-top:10px"><button class="btn sm" id="bcpr">🖨️ طباعة ملصق</button><button class="btn ghost sm" id="ed">${I.edit} تعديل المادة</button></div>
       </div>
       <div class="section-h"><h2>حركات المادة</h2></div>
       <div class="list">${moves.length ? moves.map(m => moveRow(m, true)).join('') : '<div class="empty">ماكو حركات</div>'}</div>`;
     bindMoveRows(moves);
     $('#ed').onclick = () => itemForm(it);
-    if (it.barcode) {
-      barcodeSvg(it.barcode).then(h => { const b = $('#bcimg'); if (b) b.innerHTML = h; }).catch(() => {});
-      $('#ed2').onclick = () => itemForm(it);
-      $('#bcpr').onclick = () => sheet(`<h3>طباعة ملصقات: ${esc(it.name)}</h3><form class="stack" id="lpf"><label class="f">كم ملصق؟<input class="input num" id="lp-n" type="number" min="1" max="200" value="1" inputmode="numeric"></label><button class="btn block">🖨️ طباعة</button></form>`, el => {
-        $('#lpf', el).onsubmit = e => { e.preventDefault(); const n = Math.min(200, Math.max(1, parseInt($('#lp-n', el).value) || 1)); closeSheet(); printLabels(Array(n).fill(it)); };
-      });
-    } else {
-      $('#bcgen').onclick = () => busy($('#bcgen'), async () => { await API.generateBarcodes(rid(), [it.id]); toast('انعمل الباركود ✓', 'ok'); S.itemsAt = 0; routes.item(it.id); });
-      $('#bcscan').onclick = async () => { const c = await scanBarcode('امسح باركود المنتج'); if (!c) return; busy(null, async () => { await API.saveItem(rid(), { ...it, barcode: c }); toast('انربط الباركود ✓', 'ok'); S.itemsAt = 0; routes.item(it.id); }); };
-    }
-    $('#qrb').onclick = () => {
-      const url = BASE + '#/q/' + it.id;
-      sheet(`<h3>كود الرف: ${esc(it.name)}</h3><div class="qr-box"><div class="qr">${qrSvg(url)}</div>
-        <p class="muted small center" style="margin:0">اطبعه والصقه على رف المادة. الموظف يصوّره بكاميرة الموبايل فتنفتح المادة مباشرة للسحب.</p>
-        <button class="btn ghost" id="cp">نسخ الرابط</button></div>`, el => { $('#cp', el).onclick = () => copy(url); });
-    };
+    $('#bcpr').onclick = () => sheet(`<h3>طباعة ملصقات: ${esc(it.name)}</h3><form class="stack" id="lpf"><label class="f">كم ملصق؟<input class="input num" id="lp-n" type="number" min="1" max="200" value="1" inputmode="numeric"></label><button class="btn block">🖨️ طباعة</button></form>`, el => {
+      $('#lpf', el).onsubmit = e => { e.preventDefault(); const n = Math.min(200, Math.max(1, parseInt($('#lp-n', el).value) || 1)); closeSheet(); printLabels(Array(n).fill(it)); };
+    });
   } catch (e) { failBox(e); }
 };
 function moveRow(m, clickable) {
@@ -628,7 +608,7 @@ routes.move = async (type = 'out', itemId) => {
     const draw = () => {
       $('#main').innerHTML = `<form class="stack" id="mf" novalidate>
         <div class="seg">${['out', 'in', 'waste'].map(t => `<button type="button" class="${t} ${t === type ? 'on' : ''}" data-t="${t}">${TYPE[t].t}</button>`).join('')}</div>
-        <button type="button" class="btn ghost sm" id="m-scan">📷 اختار المادة بمسح الباركود</button>
+        <button type="button" class="btn ghost sm" id="m-scan">📷 اختار المادة بمسح QR</button>
         <label class="f">المادة
           <select class="input" id="m-item"><option value="">اختار المادة…</option>${items.map(i => `<option value="${i.id}" ${sel?.id === i.id ? 'selected' : ''}>${esc(i.name)} — ${fmt(i.stock)} ${esc(i.unit)}</option>`).join('')}</select>
         </label>
@@ -645,7 +625,7 @@ routes.move = async (type = 'out', itemId) => {
       $('#m-scan').onclick = async () => {
         const c = await scanBarcode(); if (!c) return;
         const it = findByCode(items, c);
-        if (!it) return toast('هذا الباركود مو مربوط بأي مادة', 'danger');
+        if (!it) return toast('هذا الكود مو لمادة من مخزنك', 'danger');
         sel = it; draw(); $('#m-qty').value = 1; $('#m-qty').focus();
       };
       $('#m-item').onchange = () => { sel = items.find(i => i.id === $('#m-item').value) || null; const q = $('#m-qty').value; draw(); $('#m-qty').value = q; };
@@ -922,14 +902,14 @@ async function barcodeSvg(code, opts = {}) {
   return el.outerHTML;
 }
 // مسح بكاميرة الموبايل: يرجع الرقم أو null
-function scanBarcode(title = 'وجّه الكاميرة على الباركود') {
+function scanBarcode(title = 'وجّه الكاميرة على الـQR') {
   return new Promise(resolve => {
     const root = document.createElement('div');
     root.className = 'scan-overlay';
     root.innerHTML = `<div class="scan-top"><b>${esc(title)}</b><button class="icon-btn" id="sc-x" aria-label="سد">✕</button></div>
       <div id="sc-reader"></div>
       <div class="scan-bottom"><div id="sc-msg" class="small">لحظة، دنشغّل الكاميرة…</div>
-      <form id="sc-f" class="row2" style="margin-top:10px"><input class="input num" id="sc-in" inputmode="numeric" placeholder="أو اكتب رقم الباركود" autocomplete="off"><button class="btn">تمام</button></form></div>`;
+      <form id="sc-f" class="row2" style="margin-top:10px"><input class="input num" id="sc-in" inputmode="numeric" placeholder="أو اكتب الكود" autocomplete="off"><button class="btn">تمام</button></form></div>`;
     document.body.appendChild(root);
     let qr = null, done = false;
     const finish = async code => {
@@ -944,7 +924,7 @@ function scanBarcode(title = 'وجّه الكاميرة على الباركود'
       const F = window.Html5QrcodeSupportedFormats;
       qr = new window.Html5Qrcode('sc-reader', { formatsToSupport: [F.EAN_13, F.EAN_8, F.CODE_128, F.UPC_A, F.UPC_E, F.CODE_39, F.ITF, F.QR_CODE], verbose: false });
       const box = Math.min(window.innerWidth - 40, 320);
-      await qr.start({ facingMode: 'environment' }, { fps: 12, qrbox: { width: box, height: Math.round(box * 0.6) }, aspectRatio: 1.0 },
+      await qr.start({ facingMode: 'environment' }, { fps: 12, qrbox: { width: Math.round(box * 0.8), height: Math.round(box * 0.8) }, aspectRatio: 1.0 },
         text => { beep('ok'); finish(text.trim()); }, () => {});
       $('#sc-msg', root).textContent = 'حط الباركود داخل المربع';
     }).catch(err => {
@@ -975,22 +955,19 @@ const findByCode = (list, code) => {
 
 /* ---------- طباعة ملصقات الباركود ---------- */
 routes.labels = async () => {
-  shell('items', '<div class="empty">لحظة…</div>', { back: '#/items', title: 'طباعة الباركودات' });
+  shell('items', '<div class="empty">لحظة…</div>', { back: '#/items', title: 'طباعة ملصقات QR' });
   try {
     await loadItems(true);
     const items = S.items.filter(i => !i.archived);
-    const missing = items.filter(i => !i.barcode).length;
     const counts = store.get('mk-label-counts', {});
     $('#main').innerHTML = `<div class="stack">
-      <div class="note">كل ملصق بيه <b>QR</b> ينقرا بكاميرة أي موبايل (آيفون أو أندرويد) ويفتح المادة مباشرة، و<b>باركود</b> لأجهزة السكانر. اطبعهن على ورق ملصقات A4 (24 بالورقة) أو ورق عادي وقصهن، والصقهن على رف المادة أو الكارتون.</div>
-      ${missing ? `<div class="note warn banner"><span>${missing} مادة ما عدها باركود</span><button class="btn sm" id="gen">إنشاء باركود إلهن</button></div>` : ''}
-      <div class="banner"><button class="btn ghost sm" id="all1">كل وحدة 1</button><button class="btn ghost sm" id="none">صفّر الكل</button></div>
-      <div class="list">${items.map(i => `<div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted num">${i.barcode ? esc(i.barcode) : 'ماكو باركود'}</div></div>
-        <input class="input num" type="number" min="0" max="200" inputmode="numeric" data-lc="${i.id}" value="${i.barcode ? (counts[i.id] ?? 1) : 0}" ${i.barcode ? '' : 'disabled'} aria-label="عدد ملصقات ${esc(i.name)}"></div>`).join('') || '<div class="empty">ضيف مواد أولاً</div>'}</div>
+      <div class="note">كل ملصق بيه <b>QR</b> ينقرا بكاميرة أي موبايل (آيفون أو أندرويد) ويفتح المادة مباشرة للسحب. اطبعهن على ورق ملصقات A4 (24 بالورقة) أو ورق عادي وقصهن، والصقهن على <b>رف المادة</b>.</div>
+      <div class="banner"><button class="btn ghost sm" id="all1">كل مادة 1</button><button class="btn ghost sm" id="none">صفّر الكل</button></div>
+      <div class="list">${items.map(i => `<div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted">${esc(i.category)} · ${esc(i.unit)}</div></div>
+        <input class="input num" type="number" min="0" max="200" inputmode="numeric" data-lc="${i.id}" value="${counts[i.id] ?? 1}" aria-label="عدد ملصقات ${esc(i.name)}"></div>`).join('') || '<div class="empty">ضيف مواد أولاً</div>'}</div>
       <button class="btn block" id="pr">🖨️ طباعة</button>
     </div>`;
-    $('#gen') && ($('#gen').onclick = () => busy($('#gen'), async () => { const n = await API.generateBarcodes(rid()); toast(`انعمل باركود لـ ${n} مادة ✓`, 'ok'); S.itemsAt = 0; routes.labels(); }));
-    $('#all1').onclick = () => $$('[data-lc]:not([disabled])').forEach(i => i.value = 1);
+    $('#all1').onclick = () => $$('[data-lc]').forEach(i => i.value = 1);
     $('#none').onclick = () => $$('[data-lc]').forEach(i => i.value = 0);
     $('#pr').onclick = () => busy($('#pr'), async () => {
       const c = {}; const jobs = [];
@@ -1002,12 +979,10 @@ routes.labels = async () => {
   } catch (e) { failBox(e); }
 };
 async function printLabels(list) {
-  const svgs = {};
-  for (const it of list) if (it.barcode && !svgs[it.id]) svgs[it.id] = await barcodeSvg(it.barcode, { height: 46, width: 1.8, fontSize: 13, margin: 2, marginLeft: 14, marginRight: 6 });
-  let area = $('#print-area'); if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
   const qrs = {};
   for (const it of list) if (!qrs[it.id]) qrs[it.id] = qrSvg(BASE + '#/q/' + it.id);
-  area.innerHTML = `<div class="labels">${list.map(it => `<div class="label"><div class="lq">${qrs[it.id]}</div><div class="lt"><b>${esc(it.name)}</b>${it.barcode ? svgs[it.id] : ''}<span>${esc(S.rest?.name || '')} · ${esc(it.unit)}</span></div></div>`).join('')}</div>`;
+  let area = $('#print-area'); if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
+  area.innerHTML = `<div class="labels">${list.map(it => `<div class="label"><div class="lq">${qrs[it.id]}</div><div class="lt"><b>${esc(it.name)}</b><span>${esc(it.unit)}</span><small>${esc(S.rest?.name || '')}</small></div></div>`).join('')}</div>`;
   setTimeout(() => window.print(), 300);
 }
 
@@ -1299,7 +1274,7 @@ async function staffHome(args) {
     const q = sQ.trim();
     const list = S.sItems.filter(i => (!sCat || i.category === sCat) && (!q || i.name.includes(q)));
     $('#main').innerHTML = `<div class="stack">
-      <button class="btn block scan-big" id="sscan">📷 مسح باركود</button>
+      <button class="btn block scan-big" id="sscan">📷 مسح QR</button>
       <div class="seg">${['out', 'waste', ...(roleIn ? ['in'] : [])].map(t => `<button class="${t} ${sType === t ? 'on' : ''}" data-t="${t}">${TYPE[t].t}</button>`).join('')}</div>
       <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(sQ)}" autocomplete="off"></div>
       ${cats.length > 1 ? `<div class="chips"><button class="chip ${!sCat ? 'on' : ''}" data-c="">الكل</button>${cats.map(c => `<button class="chip ${sCat === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
@@ -1313,7 +1288,7 @@ async function staffHome(args) {
   };
   const staffCode = c => {
     const it = findByCode(S.sItems, c);
-    if (it) qtySheet(it, '1'); else { toast(`الباركود ${c} مو مربوط بأي مادة. بلّغ المدير`, 'danger'); if (navigator.vibrate) navigator.vibrate([100, 60, 100]); }
+    if (it) qtySheet(it, '1'); else { toast('هذا الكود مو لمادة من هذا المخزن. بلّغ المدير', 'danger'); if (navigator.vibrate) navigator.vibrate([100, 60, 100]); }
   };
   wedgeFn = c => { if (S.mode === 'staff' && !$('.backdrop')) staffCode(c); };
   drawGrid();
