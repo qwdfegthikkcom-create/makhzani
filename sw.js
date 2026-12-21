@@ -1,5 +1,5 @@
 /* مخزني — Service Worker: يشتغل بدون نت + يستقبل الإشعارات */
-const VERSION = 'mk-v3';
+const VERSION = 'mk-v4';
 const SHELL = ['./', 'index.html', 'styles.css', 'api.js', 'app.js', 'vendor/supabase.js', 'vendor/qrcode.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 

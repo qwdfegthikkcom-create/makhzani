@@ -199,3 +199,13 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .count-row{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
 .count-row:first-child{border-top:0}
 .count-row .input{min-height:44px;text-align:center}
+
+/* المساعد الذكي */
+.chat{display:grid;gap:10px;margin-bottom:12px;padding-bottom:8px}
+.msg{max-width:88%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;line-height:1.6;font-size:15px}
+.msg.u{justify-self:start;background:var(--brand);color:var(--brand-ink);border-end-start-radius:4px}
+.msg.a{justify-self:end;background:var(--card);border:1px solid var(--line);border-end-end-radius:4px}
+.msg .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chat-form{position:sticky;bottom:calc(76px + var(--safe-b));display:flex;gap:8px;align-items:flex-end;background:var(--bg);padding:8px 0}
+.chat-form textarea{min-height:50px;max-height:140px;padding:12px 14px;resize:none}
+.chat-form .btn{flex:none}

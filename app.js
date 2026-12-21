@@ -186,6 +186,7 @@ function render() {
     return staffHome(args);
   }
   if (S.mode === 'owner') {
+    if (name === 'admin' && S.isAdmin) return routes.admin(...args);
     if (!S.rest) return onboard();
     const fn = routes[name] || routes.home;
     return fn(...args);
@@ -216,19 +217,20 @@ function welcome() {
 
 function ownerAuth(mode) {
   const sign = mode === 'signup';
+  const inv = store.get('mk-invite', null);
   $('#app').innerHTML = `<div class="auth">
     <a href="#/" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
-    <h1>${sign ? 'سجّل مطعمك' : 'دخول المدير'}</h1>
-    <p class="lead">${sign ? 'شهر تجربة مجاني، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
+    <h1>${inv ? (sign ? 'انضم كمدير' : 'دخول المدير') : sign ? 'سجّل مطعمك' : 'دخول المدير'}</h1>
+    <p class="lead">${inv ? 'عندك دعوة تصير مدير بمطعم. ' + (sign ? 'سوّ حساب بإيميلك.' : 'ادخل بحسابك حتى تقبلها.') : sign ? 'شهر تجربة مجاني، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
     <form class="stack" id="f" novalidate>
-      ${sign ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization"></label>` : ''}
+      ${sign && !inv ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization"></label>` : ''}
       <label class="f">الإيميل<input class="input" id="a-email" type="email" required autocomplete="email" inputmode="email" dir="ltr"></label>
       <label class="f">كلمة السر ${sign ? '<small>(6 أحرف أو أكثر)</small>' : ''}<input class="input" id="a-pass" type="password" required minlength="6" autocomplete="${sign ? 'new-password' : 'current-password'}" dir="ltr"></label>
       <div id="a-err"></div>
       <button class="btn block" id="a-go">${sign ? 'إنشاء الحساب' : 'دخول'}</button>
     </form>
     <p class="muted small center" style="margin-top:18px">
-      ${sign ? 'عندك حساب؟ <a href="#/login"><b>سجّل دخول</b></a>' : 'ما عندك حساب؟ <a href="#/signup"><b>سجّل مطعمك</b></a> · <a href="#" id="forgot">نسيت كلمة السر</a>'}
+      ${sign ? 'عندك حساب؟ <a href="#/login"><b>سجّل دخول</b></a>' : `ما عندك حساب؟ <a href="#/signup"><b>${inv ? 'سوّ حساب' : 'سجّل مطعمك'}</b></a> · <a href="#" id="forgot">نسيت كلمة السر</a>`}
     </p>
   </div>`;
   const err = m => { $('#a-err').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
@@ -243,7 +245,7 @@ function ownerAuth(mode) {
     const email = $('#a-email').value.trim(), pass = $('#a-pass').value;
     if (!/^\S+@\S+\.\S+$/.test(email)) return err('اكتب إيميل صحيح');
     if (pass.length < 6) return err('كلمة السر لازم 6 أحرف أو أكثر');
-    if (sign) {
+    if (sign && !inv) {
       const rn = $('#a-rest').value.trim();
       if (rn.length < 2) return err('اكتب اسم المطعم');
       store.set('mk-pending-rest', { name: rn, owner: 'المدير' });
@@ -263,11 +265,34 @@ function ownerAuth(mode) {
   };
 }
 
+function inviteSheet(code) {
+  return new Promise(res => {
+    sheet(`<h3>${code ? 'دعوة تصير مدير' : 'الانضمام لمطعم بكود دعوة'}</h3><form class="stack" id="ivf">
+      ${code ? '' : '<label class="f">كود الدعوة<input class="input code-big center" id="iv-c" maxlength="8" autocomplete="off" autocapitalize="characters"></label>'}
+      <label class="f">اسمك <small>(يطلع بالسجل لما تسجل حركة)</small><input class="input" id="iv-n" maxlength="40" autocomplete="name"></label>
+      <div id="iv-e"></div><button class="btn block" id="iv-go">قبول الدعوة</button>
+      <button type="button" class="btn ghost block" id="iv-x">مو هسه</button></form>`, el => {
+      $('#iv-x', el).onclick = () => { closeSheet(); res(null); };
+      $('#ivf', el).onsubmit = async e => {
+        e.preventDefault();
+        const c = code || $('#iv-c', el).value.trim().toUpperCase(), n = $('#iv-n', el).value.trim();
+        if (c.length < 6) { $('#iv-e', el).innerHTML = '<div class="err">اكتب كود الدعوة</div>'; return; }
+        if (n.length < 2) { $('#iv-e', el).innerHTML = '<div class="err">اكتب اسمك</div>'; return; }
+        const b = $('#iv-go', el); b.disabled = true; b.textContent = 'لحظة…';
+        try { const r = await API.acceptInvite(c, n); closeSheet(); toast('صرت مدير بالمطعم ✓', 'ok'); res(r); }
+        catch (ex) { $('#iv-e', el).innerHTML = `<div class="err">${esc(ex.message)}</div>`; b.disabled = false; b.textContent = 'قبول الدعوة'; }
+      };
+    });
+  });
+}
 async function startOwner() {
   S.mode = 'owner';
+  S.isAdmin = await API.amIAdmin();
+  const inv = store.get('mk-invite', null);
+  if (inv) { store.del('mk-invite'); const r = await inviteSheet(inv); if (r) store.set('mk-rid', r); }
   S.rests = await API.myRestaurants();
   const pending = store.get('mk-pending-rest', null);
-  if (!S.rests.length && pending) {
+  if (!S.rests.length && pending && !inv) {
     try { await API.createRestaurant(pending.name, pending.owner); S.rests = await API.myRestaurants(); store.del('mk-pending-rest'); }
     catch (e) { toast(e.message, 'danger'); }
   }
@@ -306,9 +331,12 @@ function onboard() {
     <form class="stack" id="f">
       <label class="f">اسم المطعم أو الكافيه<input class="input" id="o-rest" required maxlength="80" value="${esc(p.name || '')}"></label>
       <button class="btn block" id="o-go">ابدأ</button>
+      <button class="btn ghost block" type="button" id="o-inv">عندي كود دعوة كمدير</button>
+      ${S.isAdmin ? '<a class="btn dark block" href="#/admin">لوحة تحكم المنصة</a>' : ''}
       <button class="btn ghost block" type="button" id="o-out">تسجيل خروج</button>
     </form></div>`;
   $('#o-out').onclick = ownerLogout;
+  $('#o-inv').onclick = async () => { const r = await inviteSheet(null); if (r) { S.rests = await API.myRestaurants(); S.rest = S.rests.find(x => x.id === r) || S.rests[0]; await enterRestaurant(); go('#/home'); } };
   $('#f').onsubmit = e => {
     e.preventDefault();
     busy($('#o-go'), async () => {
@@ -330,10 +358,10 @@ function shell(active, body, { title, sub, back } = {}) {
   $('#app').innerHTML = `<div class="shell">
     <header class="topbar">
       ${back ? `<a class="icon-btn" href="${back}" aria-label="رجوع">${I.back}</a>` : `<div class="logo-mark">م</div>`}
-      <div class="title"><b>${esc(title || S.rest.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
+      <div class="title"><b>${esc(title || S.rest?.name || 'مخزني')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
       <a class="icon-btn" href="#/alerts" aria-label="التنبيهات">${I.bell}<span class="badge ${S.unread ? '' : 'hide'}" data-unread>${S.unread}</span></a>
     </header>
-    ${!canWrite() ? `<div class="note bad" style="margin-bottom:12px"><b>الاشتراك منتهي</b> — النظام بوضع القراءة فقط. للتجديد تواصل واتساب: <span class="num">${WHATSAPP}</span></div>` : ''}
+    ${S.rest && !canWrite() ? `<div class="note bad" style="margin-bottom:12px"><b>الاشتراك منتهي</b> — النظام بوضع القراءة فقط. للتجديد تواصل واتساب: <span class="num">${WHATSAPP}</span></div>` : ''}
     <main id="main">${body}</main>
   </div>
   <nav class="nav">${nav.map(([k, t, ic]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}">${ic}<span>${t}</span>${k === 'alerts' ? `<span class="badge ${S.unread ? '' : 'hide'}" data-unread>${S.unread}</span>` : ''}</a>`).join('')}</nav>`;
@@ -508,7 +536,8 @@ routes.item = async id => {
         <button class="btn ghost" id="qrb">${I.qr} كود الرف</button>
       </div>
       <div class="section-h"><h2>حركات المادة</h2></div>
-      <div class="list">${moves.length ? moves.map(moveRow).join('') : '<div class="empty">ماكو حركات</div>'}</div>`;
+      <div class="list">${moves.length ? moves.map(m => moveRow(m, true)).join('') : '<div class="empty">ماكو حركات</div>'}</div>`;
+    bindMoveRows(moves);
     $('#ed').onclick = () => itemForm(it);
     $('#qrb').onclick = () => {
       const url = BASE + '#/q/' + it.id;
@@ -518,13 +547,44 @@ routes.item = async id => {
     };
   } catch (e) { failBox(e); }
 };
-function moveRow(m) {
-  const ty = TYPE[m.type] || TYPE.out;
+function moveRow(m, clickable) {
+  const fix = m.type === 'adjust' && m.reversal_of;
+  const ty = fix ? { t: 'تصحيح', cls: 'mv-adjust' } : (TYPE[m.type] || TYPE.out);
   const q = Math.abs(+m.qty);
   const sign = m.type === 'adjust' ? (+m.qty > 0 ? '+' : '−') : ty.sign;
-  return `<div class="row" style="cursor:default"><div class="main"><b>${m.items ? esc(m.items.name) + ' · ' : ''}<span class="${ty.cls}">${ty.t}</span></b>
-    <span>${esc(m.actor_name || '—')}${m.reason ? ' · ' + esc(m.reason) : ''}${m.note ? ' · ' + esc(m.note) : ''}</span></div>
-    <div class="end"><b class="num ${ty.cls}">${sign}${fmt(q)} ${m.items ? `<small>${esc(m.items.unit)}</small>` : ''}</b><span class="small muted">${ago(m.created_at)}</span></div></div>`;
+  const tag = m.reversed_by ? ' <span class="pill warn">مُصححة</span>' : '';
+  const open = clickable ? `<button class="row" data-mv="${m.id}">` : '<div class="row" style="cursor:default">';
+  const close = clickable ? '</button>' : '</div>';
+  return `${open}<div class="main"><b>${m.items ? esc(m.items.name) + ' · ' : ''}<span class="${ty.cls}">${ty.t}</span>${tag}</b>
+    <span>${esc(m.actor_name || '—')}${m.reason && !fix ? ' · ' + esc(m.reason) : ''}${m.note ? ' · ' + esc(m.note) : ''}</span></div>
+    <div class="end"><b class="num ${ty.cls}" ${m.reversed_by ? 'style="text-decoration:line-through;opacity:.6"' : ''}>${sign}${fmt(q)} ${m.items ? `<small>${esc(m.items.unit)}</small>` : ''}</b><span class="small muted">${ago(m.created_at)}</span></div>${close}`;
+}
+function bindMoveRows(list) {
+  $$('[data-mv]').forEach(b => b.onclick = () => moveSheet(list.find(m => m.id === b.dataset.mv)));
+}
+function moveSheet(m) {
+  if (!m) return;
+  const fix = m.type === 'adjust' && m.reversal_of;
+  const ty = fix ? { t: 'تصحيح' } : (TYPE[m.type] || TYPE.out);
+  const can = canWrite() && !m.reversed_by && !m.reversal_of;
+  sheet(`<h3>${m.items ? esc(m.items.name) + ' · ' : ''}${ty.t}</h3>
+    <div class="list" style="margin-bottom:12px">
+      <div class="row" style="cursor:default"><div class="main"><span>الكمية</span></div><b class="num">${fmt(Math.abs(+m.qty))} ${m.items ? esc(m.items.unit) : ''}</b></div>
+      <div class="row" style="cursor:default"><div class="main"><span>منو سجّلها</span></div><b>${esc(m.actor_name || '—')}</b></div>
+      <div class="row" style="cursor:default"><div class="main"><span>الوقت</span></div><b class="num">${dateStr(m.created_at)}</b></div>
+      ${m.reason ? `<div class="row" style="cursor:default"><div class="main"><span>السبب</span></div><b>${esc(m.reason)}</b></div>` : ''}
+      ${m.note ? `<div class="row" style="cursor:default"><div class="main"><span>ملاحظة</span></div><b>${esc(m.note)}</b></div>` : ''}
+    </div>
+    ${m.reversed_by ? '<div class="note warn">هاي الحركة مُصححة (ملغية)، وما تأثر على الرصيد.</div>' : ''}
+    ${fix ? '<div class="note">هاي حركة تصحيح لحركة ثانية غلط.</div>' : ''}
+    ${can ? `<div class="stack"><label class="f">سبب التصحيح <small>(اختياري)</small><input class="input" id="rv-r" maxlength="120"></label>
+      <button class="btn danger block" id="rv-go">إلغاء هاي الحركة (تصحيح)</button>
+      <p class="small muted" style="margin:0">الحركة ما تنمسح: تنسجل حركة عكسية ترجع الرصيد مثل ما كان، ويبقى الأثر بالسجل.</p></div>` : ''}`, el => {
+    $('#rv-go', el) && ($('#rv-go', el).onclick = () => busy($('#rv-go', el), async () => {
+      await API.reverseMovement(m.id, $('#rv-r', el).value.trim());
+      closeSheet(); toast('انصححت الحركة ✓', 'ok'); S.itemsAt = 0; render();
+    }));
+  });
 }
 
 /* ---------- استلام / سحب / تالف (المدير) ---------- */
@@ -584,11 +644,12 @@ routes.log = async () => {
         <div class="chips">${[['', 'كل الحركات'], ['out', 'سحب'], ['in', 'استلام'], ['waste', 'تالف'], ['adjust', 'جرد']].map(([k, t]) => `<button class="chip ${logF.type === k ? 'on' : ''}" data-ty="${k}">${t}</button>`).join('')}</div>
         ${people.length > 1 ? `<select class="input" id="who"><option value="">كل الأشخاص</option>${people.map(p => `<option ${logF.who === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
         <p class="small muted" style="margin:0">${list.length} حركة</p>
-        <div class="list">${list.length ? list.map(moveRow).join('') : '<div class="empty">ماكو حركات بهاي الفترة</div>'}</div>
+        <div class="list">${list.length ? list.map(m => moveRow(m, true)).join('') : '<div class="empty">ماكو حركات بهاي الفترة</div>'}</div>
       </div>`;
       $$('[data-p]').forEach(b => b.onclick = () => { logF.period = b.dataset.p; routes.log(); });
       $$('[data-ty]').forEach(b => b.onclick = () => { logF.type = b.dataset.ty; draw(); });
       $('#who') && ($('#who').onchange = () => { logF.who = $('#who').value; draw(); });
+      bindMoveRows(list);
     };
     draw();
   } catch (e) { failBox(e); }
@@ -609,9 +670,9 @@ routes.alerts = async () => {
 
 /* ---------- المزيد ---------- */
 routes.more = () => {
-  shell('more', `<div class="list">
+  shell('more', `${S.isAdmin ? `<a class="row card" href="#/admin" style="margin-bottom:12px;background:var(--brand);color:var(--brand-ink);border:0"><span class="icon-btn" style="border:0;background:var(--accent);color:var(--accent-ink)">${I.chart}</span><div class="main"><b>لوحة تحكم المنصة</b><span style="color:inherit;opacity:.8">كل المطاعم، المشاكل، والمساعد الذكي</span></div></a>` : ''}<div class="list">
     ${[['count', 'جرد المخزن', 'طابق الموجود فعلاً ويه النظام', I.count], ['reports', 'التقارير', 'المصروف والتالف وأكثر المواد', I.chart],
-      ['team', 'الموظفين', 'إضافة موظفين ورموزهم وكود المطعم', I.team], ['settings', 'الإعدادات', 'الدوام والتنبيهات والاشتراك', I.gear]]
+      ['team', 'الموظفين والمدراء', 'الموظفين ورموزهم، ودعوة مدراء', I.team], ['settings', 'الإعدادات', 'الدوام والتنبيهات والاشتراك', I.gear]]
       .map(([k, t, d, ic]) => `<a class="row" href="#/${k}"><span class="icon-btn" style="border:0;background:var(--bg)">${ic}</span><div class="main"><b>${t}</b><span>${d}</span></div></a>`).join('')}
   </div>
   ${S.rests.length > 1 ? `<div class="section-h"><h2>مطاعمي</h2></div><div class="list">${S.rests.map(r => `<button class="row" data-rest="${r.id}"><div class="main"><b>${esc(r.name)}</b><span>كود ${esc(r.code)}</span></div>${r.id === rid() ? '<span class="pill ok">الحالي</span>' : ''}</button>`).join('')}</div>` : ''}
@@ -700,10 +761,11 @@ routes.reports = async () => {
 
 /* ---------- الموظفين ---------- */
 routes.team = async () => {
-  shell('more', '<div class="empty">لحظة…</div>', { back: '#/more', title: 'الموظفين' });
+  shell('more', '<div class="empty">لحظة…</div>', { back: '#/more', title: 'الموظفين والمدراء' });
   try {
-    const list = await API.staff(rid());
+    const [list, mems] = await Promise.all([API.staff(rid()), API.members(rid())]);
     const link = BASE + '?r=' + S.rest.code;
+    const isOwner = S.rest.my_role === 'owner';
     $('#main').innerHTML = `
       <div class="card stack" style="text-align:center">
         <span class="muted small">كود المطعم لدخول الموظفين</span>
@@ -712,7 +774,22 @@ routes.team = async () => {
       </div>
       <div class="section-h"><h2>الموظفين (${list.length})</h2></div>
       <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
+      <div class="section-h"><h2>المدراء (${mems.length})</h2>${isOwner && canWrite() ? '<button class="btn ghost sm" id="inv">+ دعوة مدير</button>' : ''}</div>
+      <div class="list">${mems.map(m => `<div class="row" style="cursor:default"><span class="icon-btn" style="border:0;background:var(--bg)">${I.shield}</span><div class="main"><b>${esc(m.display_name)}</b><span dir="ltr" style="text-align:right">${esc(m.email)}</span></div>${m.role === 'owner' ? '<span class="pill ok">صاحب المطعم</span>' : isOwner ? `<button class="btn ghost sm" data-rm="${m.user_id}">شيل</button>` : '<span class="pill">مدير</span>'}</div>`).join('')}</div>
+      <p class="small muted">المدير يشوف كلشي ويوصله الإشعارات مثلك، بس ما يگدر يضيف أو يشيل مدراء.</p>
       ${canWrite() ? `<button class="fab" id="add" aria-label="إضافة موظف">${I.plus}</button>` : ''}`;
+    $('#inv') && ($('#inv').onclick = () => busy($('#inv'), async () => {
+      const code = await API.createInvite(rid());
+      const url = BASE + '?invite=' + code;
+      sheet(`<h3>دعوة مدير جديد</h3><div class="qr-box"><div class="qr">${qrSvg(url)}</div><span class="code-big">${esc(code)}</span>
+        <p class="muted small center" style="margin:0">دز الرابط للمدير. يفتحه ويسجل بإيميله، فيصير مدير بمطعمك. الدعوة تشتغل مرة وحدة وتنتهي بعد 7 أيام.</p>
+        <button class="btn block" id="cpi">نسخ رابط الدعوة</button></div>`, el => { $('#cpi', el).onclick = () => copy(url); });
+    }));
+    $$('[data-rm]').forEach(b => b.onclick = async () => {
+      const m = mems.find(x => x.user_id === b.dataset.rm);
+      if (!await confirmBox(`تشيل ${m.display_name} من مدراء المطعم؟`, 'شيل', true)) return;
+      busy(null, async () => { await API.removeMember(rid(), m.user_id); toast('انشال ✓', 'ok'); routes.team(); });
+    });
     $('#cp').onclick = () => copy(link);
     $('#qr').onclick = () => sheet(`<h3>دخول الموظفين</h3><div class="qr-box"><div class="qr">${qrSvg(link)}</div><span class="code-big">${esc(S.rest.code)}</span><p class="muted small center" style="margin:0">علّقه بالمطبخ أو المخزن. الموظف يصوّره، يختار اسمه ويكتب رمزه.</p></div>`);
     $('#add') && ($('#add').onclick = () => staffForm());
@@ -785,6 +862,141 @@ routes.settings = () => {
     });
   };
 };
+
+/* ================= لوحة تحكم صاحب المنصة ================= */
+const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
+let A = { st: null, list: [], probs: [] }, adminQ = '', adminF = 'all';
+function subState(r) {
+  const days = Math.ceil((new Date(r.subscription_ends_at) - new Date()) / 864e5);
+  if (!r.is_active) return ['bad', 'موقوف', days];
+  if (days <= 0) return ['bad', 'منتهي', days];
+  if (r.plan === 'trial') return [days <= 7 ? 'warn' : '', 'تجريبي · ' + days + ' يوم', days];
+  return [days <= 7 ? 'warn' : 'ok', (PLANS[r.plan] || r.plan) + ' · ' + days + ' يوم', days];
+}
+async function adminLoad() {
+  const [st, list, probs] = await Promise.all([API.adminStats(), API.adminRestaurants(), API.adminProblems()]);
+  A = { st, list, probs };
+}
+routes.admin = async (tab = 'list') => {
+  shell('more', '<div class="empty">لحظة…</div>', { back: S.rest ? '#/more' : null, title: 'لوحة تحكم المنصة' });
+  try {
+    await adminLoad();
+    const st = A.st;
+    const cards = [['restaurants', 'مطعم مسجّل', ''], ['active_paid', 'مشترك يدفع', 'ok'], ['trial', 'بالتجربة', ''], ['expired', 'منتهي أو موقوف', 'bad'],
+      ['expiring_7d', 'ينتهي خلال أسبوع', 'warn'], ['new_30d', 'جديد هذا الشهر', ''], ['staff', 'موظف', ''], ['moves_today', 'حركة اليوم', '']];
+    const probCount = A.probs.filter(p => p.severity !== 'info').length;
+    $('#main').innerHTML = `
+      <div class="grid2 grid4">${cards.map(([k, t, c]) => `<div class="card stat ${c}"><b class="num">${fmt(st[k])}</b><span>${t}</span></div>`).join('')}</div>
+      <p class="small muted" style="margin:8px 0 14px">حجم قاعدة البيانات: <span class="num">${st.db_size_mb} MB</span> · أجهزة الإشعارات: <span class="num">${st.push_devices}</span> · المدراء: <span class="num">${st.managers}</span></p>
+      <div class="seg" style="margin-bottom:14px">
+        <button class="${tab === 'list' ? 'on' : ''}" data-tab="list">المطاعم (${A.list.length})</button>
+        <button class="${tab === 'problems' ? 'on' : ''}" data-tab="problems">المشاكل${probCount ? ' (' + probCount + ')' : ''}</button>
+        <button class="${tab === 'ai' ? 'on' : ''}" data-tab="ai">المساعد الذكي</button>
+      </div>
+      <div id="atab"></div>`;
+    $$('[data-tab]').forEach(b => b.onclick = () => go('#/admin/' + b.dataset.tab));
+    if (tab === 'problems') adminProblems(); else if (tab === 'ai') adminAI(); else adminList();
+  } catch (e) { failBox(e); }
+};
+function adminList() {
+  const draw = () => {
+    const q = adminQ.trim().toLowerCase();
+    const now = Date.now();
+    const list = A.list.filter(r => {
+      const [, , days] = subState(r);
+      if (adminF === 'trial' && !(r.plan === 'trial' && days > 0 && r.is_active)) return false;
+      if (adminF === 'paid' && !(r.plan !== 'trial' && days > 0 && r.is_active)) return false;
+      if (adminF === 'expired' && !(days <= 0 || !r.is_active)) return false;
+      if (adminF === 'soon' && !(days > 0 && days <= 7)) return false;
+      if (adminF === 'idle' && !(!r.last_move_at || now - new Date(r.last_move_at) > 7 * 864e5)) return false;
+      return !q || r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q) || (r.owner_email || '').toLowerCase().includes(q);
+    });
+    $('#atab').innerHTML = `<div class="stack">
+      <div class="search">${I.search}<input class="input" id="aq" placeholder="دوّر بالاسم أو الكود أو الإيميل" value="${esc(adminQ)}" autocomplete="off"></div>
+      <div class="chips">${[['all', 'الكل'], ['paid', 'مشتركين'], ['trial', 'تجريبي'], ['soon', 'ينتهي قريباً'], ['expired', 'منتهي'], ['idle', 'بدون نشاط']].map(([k, t]) => `<button class="chip ${adminF === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
+      <div class="list">${list.length ? list.map(r => { const [c, t] = subState(r); return `<button class="row" data-ar="${r.id}"><div class="main"><b>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></b>
+        <span>${esc(r.owner_email || '—')}</span><span>${r.staff} موظف · ${r.items} مادة · ${r.moves_7d} حركة بالأسبوع · ${r.last_move_at ? 'آخر نشاط ' + ago(r.last_move_at) : 'ماكو نشاط'}</span></div>
+        <div class="end"><span class="pill ${c}">${t}</span>${r.push_devices ? '' : '<span class="small muted">🔕 بدون إشعارات</span>'}</div></button>`; }).join('') : '<div class="empty">ماكو مطاعم</div>'}</div></div>`;
+    const qi = $('#aq'); qi.oninput = () => { adminQ = qi.value; const p = qi.selectionStart; draw(); const n = $('#aq'); n.focus(); n.setSelectionRange(p, p); };
+    $$('[data-f]').forEach(b => b.onclick = () => { adminF = b.dataset.f; draw(); });
+    $$('[data-ar]').forEach(b => b.onclick = () => adminDetail(b.dataset.ar));
+  };
+  draw();
+}
+async function adminDetail(id) {
+  sheet('<div class="empty">لحظة…</div>');
+  try {
+    const d = await API.adminDetail(id);
+    const r = d.restaurant; const [c, t] = subState(r);
+    sheet(`<h3>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></h3>
+      <div class="banner" style="margin-bottom:10px"><span class="pill ${c}">${t}</span><span class="small muted">ينتهي ${new Date(r.subscription_ends_at).toLocaleDateString('en-GB')} · سجّل ${new Date(r.created_at).toLocaleDateString('en-GB')}</span></div>
+      <div class="grid2" style="margin-bottom:10px">
+        <button class="btn sm" data-sub='{"plan":"monthly","add_days":30}'>تفعيل شهري +30 يوم</button>
+        <button class="btn sm dark" data-sub='{"plan":"yearly","add_days":365}'>تفعيل سنوي +365 يوم</button>
+        <button class="btn ghost sm" data-sub='{"add_days":7}'>+7 أيام</button>
+        ${r.is_active ? `<button class="btn ghost sm" data-sub='{"is_active":false}' style="color:var(--bad)">إيقاف المطعم</button>` : `<button class="btn ghost sm" data-sub='{"is_active":true}'>تفعيل المطعم</button>`}
+      </div>
+      <div class="row2" style="margin-bottom:14px"><select class="input" id="pl">${Object.entries(PLANS).map(([k, v]) => `<option value="${k}" ${r.plan === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn ghost" id="plgo">تغيير الخطة فقط</button></div>
+      <h3 style="font-size:16px">المدراء</h3>
+      <div class="list" style="margin-bottom:12px">${d.members.map(m => `<div class="row" style="cursor:default"><div class="main"><b>${esc(m.name)}</b><span dir="ltr" style="text-align:right">${esc(m.email)}</span></div><span class="pill">${m.role === 'owner' ? 'صاحب المطعم' : 'مدير'}</span></div>`).join('') || '<div class="empty">—</div>'}</div>
+      <h3 style="font-size:16px">الموظفين</h3>
+      <div class="list" style="margin-bottom:12px">${d.staff.map(s => `<div class="row" style="cursor:default"><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن' : 'موظف'}${s.active ? '' : ' · موقوف'}${s.failed_attempts ? ' · محاولات غلط ' + s.failed_attempts : ''}</span></div>${s.locked ? `<button class="btn sm" data-unl="${s.id}">فك القفل</button>` : ''}</div>`).join('') || '<div class="empty">ماكو موظفين</div>'}</div>
+      <h3 style="font-size:16px">آخر الحركات</h3>
+      <div class="list" style="margin-bottom:12px">${d.recent_moves.map(m => moveRow({ ...m, items: { name: m.item, unit: m.unit }, reversed_by: m.reversed ? 1 : null })).join('') || '<div class="empty">ماكو حركات</div>'}</div>
+      <h3 style="font-size:16px">آخر الإشعارات</h3>
+      <div class="list">${d.recent_notifications.map(n => `<div class="row" style="cursor:default"><span class="dot ${n.severity}"></span><div class="main"><b>${esc(n.title)}</b><span style="white-space:pre-line">${esc(n.body)}</span></div><div class="end"><span class="small muted">${ago(n.created_at)}</span><span class="small">${n.pushed ? '📲' : ''}</span></div></div>`).join('') || '<div class="empty">ماكو إشعارات</div>'}</div>`, el => {
+      $$('[data-sub]', el).forEach(b => b.onclick = () => busy(b, async () => { await API.adminSetSub(id, JSON.parse(b.dataset.sub)); toast('انحفظ ✓', 'ok'); await adminLoad(); adminDetail(id); }));
+      $('#plgo', el).onclick = () => busy($('#plgo', el), async () => { await API.adminSetSub(id, { plan: $('#pl', el).value }); toast('تغيرت الخطة ✓', 'ok'); await adminLoad(); adminDetail(id); });
+      $$('[data-unl]', el).forEach(b => b.onclick = () => busy(b, async () => { await API.adminUnlock(b.dataset.unl); toast('انفك القفل ✓', 'ok'); adminDetail(id); }));
+    });
+    const bd = $('.backdrop'); if (bd) bd.addEventListener('click', e => { if (e.target === bd) render(); });
+  } catch (e) { closeSheet(); toast(e.message, 'danger'); }
+}
+function adminProblems() {
+  const order = { danger: 0, warning: 1, info: 2 };
+  const list = [...A.probs].sort((a, b) => order[a.severity] - order[b.severity]);
+  const fix = p => p.kind === 'expired' || p.kind === 'expiring' ? `<button class="btn sm" data-px='${JSON.stringify({ r: p.restaurant_id, add: 30 })}'>+30 يوم</button>`
+    : p.kind === 'locked_staff' ? `<button class="btn sm" data-pu="${p.ref_id}">فك القفل</button>`
+    : p.kind === 'disabled' ? `<button class="btn sm" data-pa="${p.restaurant_id}">تفعيل</button>` : '';
+  $('#atab').innerHTML = list.length ? `<div class="list">${list.map(p => `<div class="row" style="cursor:default"><span class="dot ${p.severity}"></span><div class="main"><b>${esc(p.restaurant_name)}</b><span>${esc(p.message)}</span></div><div class="end" style="flex-direction:row;gap:6px;display:flex">${fix(p)}<button class="btn ghost sm" data-pd="${p.restaurant_id}">تفاصيل</button></div></div>`).join('')}</div>`
+    : '<div class="card empty">ماكو أي مشكلة هسه 👌</div>';
+  $$('[data-px]').forEach(b => b.onclick = () => busy(b, async () => { const x = JSON.parse(b.dataset.px); await API.adminSetSub(x.r, { add_days: x.add }); toast('انمدد ✓', 'ok'); render(); }));
+  $$('[data-pu]').forEach(b => b.onclick = () => busy(b, async () => { await API.adminUnlock(b.dataset.pu); toast('انفك القفل ✓', 'ok'); render(); }));
+  $$('[data-pa]').forEach(b => b.onclick = () => busy(b, async () => { await API.adminSetSub(b.dataset.pa, { is_active: true }); toast('انفعّل ✓', 'ok'); render(); }));
+  $$('[data-pd]').forEach(b => b.onclick = () => adminDetail(b.dataset.pd));
+}
+const TOOL_T = { set_subscription: 'تعديل اشتراك', unlock_staff: 'فك قفل موظف', reverse_movement: 'تصحيح حركة', sql_query: 'قرا من قاعدة البيانات' };
+function mdLite(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+function adminAI() {
+  let chat = store.get('mk-ai-chat', []);
+  const sugg = ['شنو المشاكل اللي تحتاج انتباه اليوم؟', 'منو اشتراكه قرب يخلص؟', 'أكثر مطعم نشط هذا الأسبوع', 'شكد مطعم سجّل هذا الشهر؟'];
+  const draw = (busyNow) => {
+    $('#atab').innerHTML = `<div class="chat" id="chat">
+      ${chat.length ? '' : `<div class="card"><b>هلا عبد 👋</b><p class="muted" style="margin:6px 0 0">اسألني أي شي عن المطاعم، أو گلي شنو أصلّح. أگدر أقرا كل البيانات، وأمدد الاشتراكات، وأفك قفل الموظفين، وأصحح الحركات الغلط.</p></div>
+        <div class="chips" style="flex-wrap:wrap">${sugg.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
+      ${chat.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}">${mdLite(m.content)}${(m.actions || []).length ? `<div class="acts">${m.actions.map(a => `<span class="pill ${a.ok ? 'ok' : 'bad'}">${a.ok ? '✓' : '✗'} ${TOOL_T[a.tool] || a.tool}</span>`).join('')}</div>` : ''}</div>`).join('')}
+      ${busyNow ? '<div class="msg a muted">يفكر…</div>' : ''}
+    </div>
+    <form class="chat-form" id="cfm"><textarea class="input" id="cin" rows="1" placeholder="اكتب رسالتك…" ${busyNow ? 'disabled' : ''}></textarea><button class="btn" id="csend" ${busyNow ? 'disabled' : ''}>إرسال</button></form>
+    ${chat.length ? '<button class="btn ghost sm" id="cclr" style="margin-top:8px">محادثة جديدة</button>' : ''}`;
+    const box = $('#chat'); box.lastElementChild && box.lastElementChild.scrollIntoView({ block: 'end' });
+    $$('[data-q]').forEach(b => b.onclick = () => send(b.dataset.q));
+    $('#cclr') && ($('#cclr').onclick = () => { chat = []; store.del('mk-ai-chat'); draw(); });
+    const inp = $('#cin');
+    inp.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#cfm').requestSubmit(); } };
+    $('#cfm').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (v) send(v); };
+  };
+  const send = async (text) => {
+    chat.push({ role: 'user', content: text }); store.set('mk-ai-chat', chat.slice(-40)); draw(true);
+    try {
+      const r = await API.aiChat(chat.map(m => ({ role: m.role, content: m.content })));
+      chat.push({ role: 'assistant', content: r.reply || '—', actions: (r.actions || []).filter(a => a.tool !== 'sql_query') });
+      if ((r.actions || []).some(a => a.tool !== 'sql_query' && a.ok)) { try { await adminLoad(); } catch { /* ignore */ } }
+    } catch (e) { chat.push({ role: 'assistant', content: '⚠️ ' + e.message }); }
+    store.set('mk-ai-chat', chat.slice(-40)); draw();
+  };
+  draw();
+}
 
 /* ================= إشعارات الموبايل (Push) ================= */
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1040,6 +1252,8 @@ setInterval(flushQueue, 30000);
 /* ================= التشغيل ================= */
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const qInv = new URLSearchParams(location.search).get('invite');
+  if (qInv) { store.set('mk-invite', qInv.toUpperCase()); history.replaceState(null, '', location.pathname + '#/signup'); }
   const qCode = new URLSearchParams(location.search).get('r');
   if (qCode) { store.set('mk-code', qCode.toUpperCase()); history.replaceState(null, '', location.pathname + '#/staff-login'); }
   if (S.staff) { S.mode = 'staff'; flushQueue(); return render(); }

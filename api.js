@@ -122,6 +122,34 @@
     },
     async removePush(endpoint) { await sb.from('push_subscriptions').delete().eq('endpoint', endpoint); },
 
+    /* ===== تصحيح الحركات والمدراء ===== */
+    async reverseMovement(id, reason) { return ok(await sb.rpc('owner_reverse_movement', { p_movement_id: id, p_reason: reason || null })); },
+    async members(rid) { return ok(await sb.rpc('owner_members', { p_restaurant_id: rid })); },
+    async createInvite(rid) { return ok(await sb.rpc('owner_create_invite', { p_restaurant_id: rid })); },
+    async acceptInvite(code, name) { return ok(await sb.rpc('accept_invite', { p_code: code, p_name: name })); },
+    async removeMember(rid, uid) { ok(await sb.rpc('owner_remove_member', { p_restaurant_id: rid, p_user_id: uid })); },
+    async setMyName(rid, name) { ok(await sb.rpc('my_display_name_set', { p_restaurant_id: rid, p_name: name })); },
+
+    /* ===== لوحة صاحب المنصة ===== */
+    async amIAdmin() { try { return !!ok(await sb.rpc('am_i_admin')); } catch { return false; } },
+    async adminStats() { return ok(await sb.rpc('admin_stats')); },
+    async adminRestaurants() { return ok(await sb.rpc('admin_restaurants')); },
+    async adminProblems() { return ok(await sb.rpc('admin_problems')); },
+    async adminDetail(rid) { return ok(await sb.rpc('admin_restaurant_detail', { p_restaurant_id: rid })); },
+    async adminSetSub(rid, p) {
+      return ok(await sb.rpc('admin_set_subscription', { p_restaurant_id: rid, p_plan: p.plan ?? null, p_add_days: p.add_days ?? null, p_ends_at: p.ends_at ?? null, p_is_active: p.is_active ?? null }));
+    },
+    async adminUnlock(staffId) { ok(await sb.rpc('admin_unlock_staff', { p_staff_id: staffId })); },
+    async aiChat(messages) {
+      const { data, error } = await sb.functions.invoke('admin-ai', { body: { messages } });
+      if (error) {
+        let msg = error.message;
+        try { const b = await error.context.json(); msg = b.reply || b.error || msg; } catch { /* ignore */ }
+        throw new Error(msg);
+      }
+      return data;
+    },
+
     /* ===== الموظف (برمز PIN) ===== */
     async staffDirectory(code) { return ok(await sb.rpc('staff_directory', { p_code: code })); },
     async staffLogin(code, staffId, pin) { return ok(await sb.rpc('staff_login', { p_code: code, p_staff_id: staffId, p_pin: pin })); },
