@@ -383,7 +383,7 @@ function stockState(it) {
   return ['ok', 'متوفر'];
 }
 function loading() { const m = $('#main'); if (m) m.innerHTML = '<div class="empty">لحظة…</div>'; }
-function failBox(e) { const m = $('#main'); if (m) m.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost block" style="margin-top:10px" onclick="location.reload()">إعادة المحاولة</button>`; }
+function failBox(e) { const m = $('#main'); if (m) { m.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost block" style="margin-top:10px" id="retry">إعادة المحاولة</button>`; $('#retry').onclick = () => location.reload(); } }
 
 /* ---------- الرئيسية ---------- */
 routes.home = async () => {
@@ -741,7 +741,7 @@ function showCount(c) {
   sheet(`<h3>نتيجة الجرد</h3>
     <div class="hero" style="margin-bottom:12px"><span class="lbl">قيمة الفرق</span><span class="big num">${money(c.diff_value)}</span><span class="lbl">${c.lines.length} مادة · ${diffs.length} بيها فرق</span></div>
     <div class="list">${(diffs.length ? diffs : c.lines).map(l => `<div class="row" style="cursor:default"><div class="main"><b>${esc(l.name)}</b><span>بالنظام ${fmt(l.system)} · الموجود ${fmt(l.actual)} ${esc(l.unit)}</span></div><div class="end"><b class="num ${+l.diff < 0 ? 'diff-neg' : +l.diff > 0 ? 'diff-pos' : ''}">${+l.diff > 0 ? '+' : ''}${fmt(l.diff)}</b><span class="small muted num">${money(l.value)}</span></div></div>`).join('')}</div>
-    <button class="btn block dark" style="margin-top:14px" onclick="document.getElementById('sheet-root').innerHTML=''">تمام</button>`);
+    <button class="btn block dark" style="margin-top:14px" id="cnt-ok">تمام</button>`, el => { $('#cnt-ok', el).onclick = closeSheet; });
 }
 
 /* ---------- التقارير ---------- */

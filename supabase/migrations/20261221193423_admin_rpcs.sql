@@ -181,6 +181,5 @@ do $$ declare f text; begin
   end loop;
 end $$;
 
--- صاحب المنصة: حساب عبد
-insert into public.platform_admins(user_id) select id from auth.users where email = 'sbhy43716@gmail.com' on conflict do nothing;
+-- صاحب المنصة ينضاف يدوياً حتى ما ينكتب إيميله بالمستودع (شوف docs/OPERATIONS.md)
 

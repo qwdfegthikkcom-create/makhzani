@@ -1,0 +1,9 @@
+project_id = "makhzani-inventory"
+
+# يناديها trigger من قاعدة البيانات بدون JWT، وتقبل بس رقم إشعار موجود وما انرسل
+[functions.send-push]
+verify_jwt = false
+
+# لصاحب المنصة فقط
+[functions.admin-ai]
+verify_jwt = true
