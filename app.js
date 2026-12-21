@@ -191,7 +191,11 @@ function render() {
     const fn = routes[name] || routes.home;
     return fn(...args);
   }
-  // غير مسجّل
+  // غير مسجّل: إذا أكو جلسة مدير محفوظة ندخل مباشرة
+  if (!render.checked && name !== 'staff-login') {
+    render.checked = true;
+    return API.session().then(s => s ? startOwner() : render()).catch(() => render());
+  }
   if (name === 'login') return ownerAuth('login');
   if (name === 'signup') return ownerAuth('signup');
   if (name === 'staff-login') return staffLogin(args[0]);
@@ -349,7 +353,7 @@ function onboard() {
 }
 async function ownerLogout() {
   if (S.rest) { try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); if (sub) await API.removePush(sub.endpoint); } catch { /* ignore */ } }
-  API.unlisten(); await API.signOut(); S.mode = null; S.rest = null; S.rests = []; store.del('mk-rid'); go('#/');
+  API.unlisten(); await API.signOut(); render.checked = true; S.mode = null; S.rest = null; S.rests = []; store.del('mk-rid'); go('#/');
 }
 
 /* ================= هيكل شاشات المدير ================= */
@@ -1134,7 +1138,12 @@ async function staffHome(args) {
       <button class="icon-btn" id="recent" aria-label="حركاتي">${I.log}</button><button class="icon-btn" id="lo" aria-label="خروج">${I.logout}</button></header>
     <div id="qbar"></div>
     <main id="main"><div class="empty">لحظة…</div></main></div>`;
-  $('#lo').onclick = async () => { if (!await confirmBox('تسجيل خروج؟', 'خروج')) return; API.staffLogout(S.staff.token); store.del('mk-staff'); store.del('mk-staff-items'); S.staff = null; S.mode = null; go('#/staff-login'); };
+  $('#lo').onclick = async () => {
+    if (!await confirmBox('تسجيل خروج؟', 'خروج')) return;
+    API.staffLogout(S.staff.token); store.del('mk-staff'); store.del('mk-staff-items'); S.staff = null; S.mode = null;
+    try { if (await API.session()) { history.replaceState(null, '', location.pathname + '#/home'); return await startOwner(); } } catch { /* ignore */ }
+    go('#/staff-login');
+  };
   $('#recent').onclick = staffRecent;
   queueBar();
   // نجيب المواد (أو نستخدم المحفوظة إذا ماكو نت)
