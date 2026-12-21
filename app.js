@@ -220,8 +220,7 @@ function ownerAuth(mode) {
     <h1>${sign ? 'سجّل مطعمك' : 'دخول المدير'}</h1>
     <p class="lead">${sign ? 'شهر تجربة مجاني، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
     <form class="stack" id="f" novalidate>
-      ${sign ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization" placeholder="مثلاً: مطعم ليالي الموصل"></label>
-      <label class="f">اسمك<input class="input" id="a-name" required maxlength="40" autocomplete="name" placeholder="مثلاً: أبو أحمد"></label>` : ''}
+      ${sign ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization"></label>` : ''}
       <label class="f">الإيميل<input class="input" id="a-email" type="email" required autocomplete="email" inputmode="email" dir="ltr"></label>
       <label class="f">كلمة السر ${sign ? '<small>(6 أحرف أو أكثر)</small>' : ''}<input class="input" id="a-pass" type="password" required minlength="6" autocomplete="${sign ? 'new-password' : 'current-password'}" dir="ltr"></label>
       <div id="a-err"></div>
@@ -244,15 +243,15 @@ function ownerAuth(mode) {
     if (!/^\S+@\S+\.\S+$/.test(email)) return err('اكتب إيميل صحيح');
     if (pass.length < 6) return err('كلمة السر لازم 6 أحرف أو أكثر');
     if (sign) {
-      const rn = $('#a-rest').value.trim(), on = $('#a-name').value.trim();
+      const rn = $('#a-rest').value.trim();
       if (rn.length < 2) return err('اكتب اسم المطعم');
-      if (on.length < 2) return err('اكتب اسمك');
-      store.set('mk-pending-rest', { name: rn, owner: on });
+      store.set('mk-pending-rest', { name: rn, owner: 'المدير' });
     }
     const btn = $('#a-go'); btn.disabled = true; btn.textContent = 'لحظة…';
     try {
       if (sign) {
         const r = await API.signUp(email, pass);
+        if (r.needsConfirm) { try { await API.signIn(email, pass); r.needsConfirm = false; } catch { /* يبقى يحتاج تأكيد */ } }
         if (r.needsConfirm) {
           $('#app').innerHTML = `<div class="auth"><h1>تأكد من إيميلك 📩</h1><p class="lead">دزينا رابط تأكيد على <b dir="ltr">${esc(email)}</b>. افتحه وبعدين ارجع سجّل دخول.</p><a class="btn block" href="#/login">تسجيل الدخول</a></div>`;
           return;
@@ -305,7 +304,6 @@ function onboard() {
     <h1>خلّي نسوي مطعمك</h1><p class="lead">خطوة وحدة وتبدي.</p>
     <form class="stack" id="f">
       <label class="f">اسم المطعم أو الكافيه<input class="input" id="o-rest" required maxlength="80" value="${esc(p.name || '')}"></label>
-      <label class="f">اسمك<input class="input" id="o-name" required maxlength="40" value="${esc(p.owner || '')}"></label>
       <button class="btn block" id="o-go">ابدأ</button>
       <button class="btn ghost block" type="button" id="o-out">تسجيل خروج</button>
     </form></div>`;
@@ -313,7 +311,7 @@ function onboard() {
   $('#f').onsubmit = e => {
     e.preventDefault();
     busy($('#o-go'), async () => {
-      const r = await API.createRestaurant($('#o-rest').value.trim(), $('#o-name').value.trim());
+      const r = await API.createRestaurant($('#o-rest').value.trim(), 'المدير');
       store.del('mk-pending-rest');
       S.rests = await API.myRestaurants(); S.rest = S.rests.find(x => x.id === r.id) || S.rests[0];
       await enterRestaurant(); go('#/items');
@@ -443,9 +441,9 @@ function itemForm(it = {}) {
   const isNew = !it.id;
   sheet(`<h3>${isNew ? 'مادة جديدة' : 'تعديل ' + esc(it.name)}</h3>
     <form class="stack" id="itf" novalidate>
-      <label class="f">اسم المادة<input class="input" id="i-name" required maxlength="60" value="${esc(it.name || '')}" placeholder="مثلاً: لحم غنم"></label>
+      <label class="f">اسم المادة<input class="input" id="i-name" required maxlength="60" value="${esc(it.name || '')}"></label>
       <div class="row2">
-        <label class="f">القسم<input class="input" id="i-cat" list="cats" maxlength="30" value="${esc(it.category || '')}" placeholder="لحوم، خضار…"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+        <label class="f">القسم<input class="input" id="i-cat" list="cats" maxlength="30" value="${esc(it.category || '')}"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
         <label class="f">الوحدة<input class="input" id="i-unit" list="units" maxlength="15" value="${esc(it.unit || 'كيلو')}"><datalist id="units">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist></label>
       </div>
       ${isNew ? `<label class="f">الكمية الموجودة هسه <small>(رصيد افتتاحي)</small><input class="input" id="i-open" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>` : ''}
@@ -724,7 +722,7 @@ function staffForm(s = {}) {
   const isNew = !s.id;
   sheet(`<h3>${isNew ? 'موظف جديد' : esc(s.name)}</h3>
     <form class="stack" id="sf" novalidate>
-      <label class="f">الاسم<input class="input" id="s-name" required maxlength="40" value="${esc(s.name || '')}" placeholder="مثلاً: علي الشيف"></label>
+      <label class="f">الاسم<input class="input" id="s-name" required maxlength="40" value="${esc(s.name || '')}"></label>
       <label class="f">الصلاحية<select class="input" id="s-role"><option value="worker">موظف — سحب وتالف فقط</option><option value="storekeeper" ${s.role === 'storekeeper' ? 'selected' : ''}>أمين مخزن — سحب واستلام</option></select></label>
       <label class="f">${isNew ? 'الرمز السري' : 'رمز سري جديد'} <small>(4 إلى 6 أرقام${isNew ? '' : '، اتركه فارغ إذا ما تريد تغيره'})</small><input class="input num" id="s-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></label>
       ${!isNew ? `<label class="switch"><span><b>الحساب فعّال</b><br><small class="muted">إذا طفيته الموظف ما يگدر يدخل</small></span><input type="checkbox" id="s-act" ${s.active ? 'checked' : ''}></label>` : ''}
