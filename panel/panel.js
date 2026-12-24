@@ -2,7 +2,7 @@
    الصلاحية يفحصها السيرفر بكل طلب (private.is_platform_admin)، وهذا الملف واجهة بس. */
 (function () {
 'use strict';
-const { $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, swReady, makePush } = window.UI;
+const { $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, swReady, makePush, loadScript, qrSvg } = window.UI;
 const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
 const PAID = { monthly: ['شهر', 30], yearly: ['سنة', 365] };
 const day = d => new Date(d).toLocaleDateString('en-GB');
@@ -109,7 +109,7 @@ function drawHome() {
   const cards = list => `<div class="grid2 grid4">${list.map(([k, t, c]) => `<div class="card stat ${c || ''}"><b class="num">${fmt(st[k])}</b><span>${t}</span></div>`).join('')}</div>`;
   const backup = backupBar(st.last_backup), late = !backupOk(st.last_backup);
   const b = A.bill, bill = `<div class="section-h"><h2>السعر وطريقة الدفع</h2><button class="btn ghost sm" id="bill">${b ? 'تغيير' : 'اكتبهم'}</button></div>
-    ${b ? `<div class="card stack">${Object.keys(PAID).filter(k => b[k]).map(k => `<div class="banner"><span>سعر ال${PAID[k][0]}</span><b class="num">${money(b[k])}</b></div>`).join('')}<div class="banner"><span>التحويل على ${esc(b.method)}</span><b class="num" dir="ltr" style="overflow-wrap:anywhere">${esc(b.account)}</b></div></div>`
+    ${b ? `<div class="card stack">${Object.keys(PAID).filter(k => b[k]).map(k => `<div class="banner"><span>سعر ال${PAID[k][0]}</span><b class="num">${money(b[k])}</b></div>`).join('')}<div class="banner"><span>التحويل على ${esc(b.method)}</span><b class="num" dir="ltr" style="overflow-wrap:anywhere">${esc(b.account)}</b></div><div class="banner"><span>رمز QR للدفع</span><b>${b.qr ? 'موجود ✓' : 'ماكو'}</b></div></div>`
     : '<div class="note warn">المطاعم ما تعرف السعر ولا وين تحوّل الفلوس. اكتبهم حتى يطلعون بتطبيقهم.</div>'}`;
   $('#main').innerHTML = `${late ? backup : ''}
     ${claims.length ? `<div class="section-h" style="margin-top:0"><h2>💰 بلّغوا إنهم دفعوا (${claims.length})</h2></div><div class="list" style="margin-bottom:14px">${claims.map(r => `<button class="row" data-r="${r.id}"><span class="dot warning"></span><div class="main"><b>${esc(r.name)}</b><span>يگول دفع ${PAID[r.claim_plan][0]} · ${ago(r.claim_at)}</span></div><span class="btn sm">شوف وفعّل</span></button>`).join('')}</div>` : ''}
@@ -128,18 +128,41 @@ function drawHome() {
 // الأرقام العربية والفواصل تنقبل، لأن كيبورد الموبايل يكتبها
 const latin = s => s.replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15);
 const price = s => +latin(s).replace(/[^0-9]/g, '') || null;
+// صورة الرمز تنقرا هنا بالمتصفح، وينحفظ محتوى الرمز بس مو الصورة
+async function readQr(file) {
+  await loadScript('../vendor/html5-qrcode.min.js');
+  const box = document.createElement('div'); box.id = 'qr-read'; box.hidden = true; document.body.appendChild(box);
+  try { return (await new window.Html5Qrcode('qr-read', { formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE], verbose: false }).scanFile(file, false)).trim(); }
+  catch { throw new Error('ما لكيت رمز QR بالصورة. اختار صورة أوضح'); }
+  finally { box.remove(); }
+}
 function billSheet(b) {
   sheet(`<h3>السعر وطريقة الدفع</h3><p class="muted" style="margin-top:-4px">يطلعون لكل مدير مطعم مسجل من يضغط "السعر وطريقة الدفع".</p>
     <form class="stack" id="blf"><div class="row2"><label class="f">سعر الشهر (د.ع)<input class="input num" id="bl-m" inputmode="numeric" maxlength="15" placeholder="100000" value="${b?.monthly ? fmt(b.monthly) : ''}"></label>
       <label class="f">سعر السنة (د.ع)<input class="input num" id="bl-y" inputmode="numeric" maxlength="15" placeholder="فارغ إذا ماكو" value="${b?.yearly ? fmt(b.yearly) : ''}"></label></div>
       <label class="f">طريقة الدفع<input class="input" id="bl-w" required minlength="2" maxlength="40" placeholder="كي كارد" value="${esc(b?.method || '')}"></label>
       <label class="f">رقم التحويل<input class="input num" id="bl-a" dir="ltr" required maxlength="40" autocomplete="off" value="${esc(b?.account || '')}"></label>
+      <div class="f"><b class="small">رمز QR (اختياري)</b><div id="bl-q"></div></div>
       <button class="btn block">حفظ</button></form>`, el => {
+    let qr = b?.qr || '';
+    const drawQr = async () => {
+      $('#bl-q', el).innerHTML = `${qr ? '<div class="qr-box"><div class="qr" id="bl-qi" style="width:150px"></div></div>' : ''}
+        <div class="${qr ? 'row2' : 'stack'}"><label class="btn ghost sm file">${qr ? 'بدّل الصورة' : '📷 اختار صورة الرمز'}<input type="file" accept="image/*" id="bl-qf"></label>${qr ? '<button type="button" class="btn ghost sm" id="bl-qx">شيل الرمز</button>' : ''}</div>`;
+      $('#bl-qf', el).onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try { qr = await readQr(f); toast('انقرا الرمز ✓ اضغط حفظ', 'ok'); } catch (x) { toast(x.message, 'danger'); }
+        drawQr();
+      };
+      if (!qr) return;
+      $('#bl-qx', el).onclick = () => { qr = ''; drawQr(); };
+      await loadScript('../vendor/qrcode.js').then(() => { $('#bl-qi', el).innerHTML = qrSvg(qr); }, () => {});
+    };
+    drawQr();
     $('#blf', el).onsubmit = async e => {
       e.preventDefault();
-      const v = { monthly: price($('#bl-m', el).value), yearly: price($('#bl-y', el).value), method: $('#bl-w', el).value.trim(), account: latin($('#bl-a', el).value).trim() };
+      const v = { monthly: price($('#bl-m', el).value), yearly: price($('#bl-y', el).value), method: $('#bl-w', el).value.trim(), account: latin($('#bl-a', el).value).trim(), qr };
       const prices = Object.keys(PAID).filter(k => v[k]).map(k => `ال${PAID[k][0]} ${money(v[k])}`).join('، ');
-      if (!await confirmBox(`المطاعم يحوّلون على ${v.account}؟`, 'إي، صحيح', false, `${v.method} · ${prices || 'بدون سعر'}. تأكد من الرقم زين، لأن الفلوس تروحله.`)) return billSheet(v);
+      if (!await confirmBox(`المطاعم يحوّلون على ${v.account}؟`, 'إي، صحيح', false, `${v.method} · ${prices || 'بدون سعر'} · ${qr ? 'ويه رمز QR' : 'بدون رمز QR'}. تأكد من الرقم زين، لأن الفلوس تروحله.`)) return billSheet(v);
       try { await API.adminSetBilling(v); toast('انحفظ ✓', 'ok'); await reload(); } catch (x) { toast(x.message, 'danger'); billSheet(v); }
     };
   });

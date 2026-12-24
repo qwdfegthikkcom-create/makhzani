@@ -3,7 +3,7 @@
 'use strict';
 
 /* ================= أدوات ================= */
-const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, installCard, swReady, makePush } = window.UI;
+const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, installCard, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
 
 function startOf(period) {
@@ -106,10 +106,6 @@ const push = makePush({
 const itemCost = it => (it?.cost_currency === 'USD' ? (+it.cost_price) * (+S.rest?.usd_rate || 1500) : +it?.cost_price || 0);
 
 /* ================= عناصر عامة ================= */
-function qrSvg(text) {
-  const q = window.qrcode(0, 'M'); q.addData(text); q.make();
-  return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-}
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('انتسخ ✓', 'ok'); }
   catch { prompt('انسخ:', text); }
@@ -395,11 +391,18 @@ async function paySheet() {
   sheet(`<h3>اشتراك ${esc(S.rest.name)}</h3>
     ${b ? `<div class="card stack" style="margin-bottom:12px">
       ${plans.map(([k, t]) => `<div class="banner"><span>سعر ال${t}</span><b class="num">${money(b[k])}</b></div>`).join('')}
-      <div class="banner"><span>حوّل على ${esc(b.method)}<br><b class="num" dir="ltr" style="font-size:18px;overflow-wrap:anywhere">${esc(b.account)}</b></span><button type="button" class="btn ghost sm" id="pay-copy">نسخ الرقم</button></div></div>`
+      <div class="banner"><span>حوّل على ${esc(b.method)}<br><b class="num" dir="ltr" style="font-size:18px;overflow-wrap:anywhere">${esc(b.account)}</b></span><button type="button" class="btn ghost sm" id="pay-copy">نسخ الرقم</button></div>
+      ${b.qr ? `<div class="qr-box"><div class="qr">${qrSvg(b.qr)}</div><p class="small muted" style="text-align:center;margin:0">امسح الرمز بتطبيق الدفع.<br>إذا التطبيق بنفس الموبايل، احفظ صورة الرمز واختارها من ماسح التطبيق.</p><div class="row2" style="width:100%"><button type="button" class="btn ghost sm" id="pay-qc">نسخ الرمز</button><button type="button" class="btn ghost sm" id="pay-qr">حفظ صورة الرمز</button></div></div>` : ''}</div>`
     : `<p class="muted" style="margin-top:-4px">السعر ورقم التحويل نرسلهم إلك واتساب: <span class="num">${WHATSAPP}</span></p>`}
     <p class="muted" style="margin:0 0 10px">بعد ما تحوّل الفلوس بلّغنا من هنا. نتأكد منها ونفعّل اشتراكك.</p>
     <div class="${plans.length > 1 ? 'row2' : 'stack'}">${plans.map(([k, t], i) => `<button class="btn ${i ? 'dark' : ''}" data-plan="${k}">حوّلت مبلغ ال${t}</button>`).join('')}</div>`, el => {
     $('#pay-copy', el) && ($('#pay-copy', el).onclick = () => copy(b.account));
+    $('#pay-qc', el) && ($('#pay-qc', el).onclick = async () => {
+      // الصورة تنرسل كـPromise لأن سفاري ينسخ بس بنفس لحظة الضغطة
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': qrPng(b.qr) })]); toast('انتسخت صورة الرمز ✓', 'ok'); }
+      catch { toast('المتصفح ما يسمح بنسخ الصور. اضغط "حفظ صورة الرمز"', 'danger'); }
+    });
+    $('#pay-qr', el) && ($('#pay-qr', el).onclick = async () => saveFile('makhzani-pay.png', await qrPng(b.qr)));
     $$('[data-plan]', el).forEach(x => x.onclick = () => busy(x, async () => { await API.reportPayment(rid(), x.dataset.plan); closeSheet(); toast('وصل خبر الدفع للإدارة ✓', 'ok'); }));
   });
 }
@@ -1082,14 +1085,6 @@ routes.settings = () => {
 };
 
 /* ================= الباركود ================= */
-const loaded = {};
-function loadScript(src) {
-  return loaded[src] || (loaded[src] = new Promise((res, rej) => {
-    const s = document.createElement('script'); s.src = src; s.onload = res;
-    s.onerror = () => { delete loaded[src]; rej(new Error('ما انحملت أداة الباركود، تأكد من النت')); };
-    document.head.appendChild(s);
-  }));
-}
 function ean13() {
   let b = '2'; for (let i = 0; i < 11; i++) b += Math.floor(Math.random() * 10);
   let s = 0; for (let i = 0; i < 12; i++) s += +b[i] * (i % 2 ? 3 : 1);

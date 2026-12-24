@@ -59,7 +59,7 @@ window.MKPhotos = function (ctx) {
   function edit(it, done) {
     sheet(`<h3>صورة: ${esc(it.name)}</h3><div class="stack">
       ${has(it) ? `<img class="ph-big" alt="${esc(it.name)}" src="${mem.img[it.id]}">` : '<p class="small muted center" style="margin:0">الصورة تساعد الموظف يعرف المادة بسرعة. يشوفها مدراء هذا المطعم وموظفينه بس.</p>'}
-      <label class="btn block" id="ph-l">📷 ${has(it) ? 'بدّل الصورة' : 'صوّر أو اختار صورة'}<input type="file" accept="image/*"></label>
+      <label class="btn block file" id="ph-l">📷 ${has(it) ? 'بدّل الصورة' : 'صوّر أو اختار صورة'}<input type="file" accept="image/*"></label>
       ${has(it) ? '<button class="btn ghost block" id="ph-d">احذف الصورة</button>' : ''}</div>`, el => {
       const save = (btn, get, text) => busy(btn, async () => { const img = await get(); await API.setPhoto(it.id, img); await load(true); closeSheet(); toast(text, 'ok'); done && done(); });
       // على الزر نفسه، لأن busy يبدّل اللي داخله

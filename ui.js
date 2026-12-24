@@ -112,6 +112,24 @@ function sheet(html, onMount) {
   if (first && !('ontouchstart' in window)) setTimeout(() => { if (!root.contains(document.activeElement)) first.focus(); }, 60);
   onMount && onMount($('.sheet', root));
 }
+const loaded = {};
+function loadScript(src) {
+  return loaded[src] || (loaded[src] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res;
+    s.onerror = () => { delete loaded[src]; rej(new Error('ما انحملت أداة الباركود، تأكد من النت')); };
+    document.head.appendChild(s);
+  }));
+}
+// رمز QR: رسم للشاشة، أو صورة PNG للحفظ
+const qrMake = text => { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q; };
+const qrSvg = text => qrMake(text).createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+function qrPng(text) {
+  const q = qrMake(text), n = q.getModuleCount(), k = Math.ceil(800 / (n + 8)), c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = c.height = (n + 8) * k;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * k, (i + 4) * k, k, k);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
 function closeSheet() { $('#sheet-root').innerHTML = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
@@ -226,6 +244,6 @@ function makePush({ flag, save, text, onChange }) {
   return { banner, bind, sync, off };
 }
 
-const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, standalone, installCard, swReady, makePush, onExpired: null };
+const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
 window.UI = UI;
 })();
