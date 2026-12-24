@@ -1,7 +1,7 @@
 /* مخزني — أدوات الواجهة المشتركة بين تطبيق المطاعم (app.js) ولوحة الإدارة (panel/panel.js) */
 (function () {
 'use strict';
-// ما يشتغل داخل إطار بموقع ثاني، حتى محد يخدع المستخدم بأزرار مخفية (GitHub Pages ما تسمح بـX-Frame-Options)
+// ما يشتغل داخل إطار بموقع ثاني، حتى محد يخدع المستخدم بأزرار مخفية (احتياط ويه X-Frame-Options بملف _headers)
 if (window.top !== window.self) {
   document.body.innerHTML = '<p style="padding:24px;text-align:center"><a href="./" target="_blank" rel="noopener">افتح مخزني بصفحة لحاله</a></p>';
   throw new Error('مخزني ما يشتغل داخل إطار');
@@ -198,6 +198,19 @@ function moveRow(m, clickable) {
 /* ================= التثبيت وإشعارات الموبايل (Push) ================= */
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// الموقع انتقل لدومين خاص. الرابط القديم يحوّل لحاله، وإذا بعده بيه دخول أو حركات ما انرسلت يبقى يشتغل ويطلع شريط بس
+const moved = location.hostname.endsWith('.github.io'), inPanel = location.pathname.includes('/panel/');
+const newUrl = () => 'https://makhzani.app/' + (inPanel ? 'panel/' : '') + location.search + location.hash;
+if (moved) {
+  const waiting = () => !inPanel && ['mk-queue', 'mk-failed'].some(k => store.get(k, []).length);
+  const inUse = (inPanel ? ['mk-panel-auth'] : ['mk-auth', 'mk-staff', 'mk-otp']).some(k => store.get(k)) || waiting();
+  if (!inUse && !standalone() && navigator.onLine) location.replace(newUrl());
+  else {
+    document.body.insertAdjacentHTML('afterbegin', `<div class="note warn moved" id="moved"><div class="banner"><span><b>مخزني صار على رابط جديد: makhzani.app</b><br>
+      <span class="small">سجّل دخول هناك مرة وحدة، وضيفه لشاشة الموبايل من جديد.</span></span><button type="button" class="btn sm" id="moved-go">افتحه</button></div></div>`);
+    $('#moved-go').onclick = () => !inPanel && store.get('mk-queue', []).length ? toast('اكو حركات بعدها ما انرسلت من هذا الجهاز. خليها تنرسل أول، وبعدها انتقل.', 'danger') : location.assign(newUrl());
+  }
+}
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
 function installCard(name = 'مخزني') {
@@ -231,6 +244,7 @@ function installSheet(name) {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest?.('[data-install]'); if (!b) return;
+  if (moved) return $('#moved-go')?.click(); // التثبيت يصير على الرابط الجديد
   if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } else installSheet(b.dataset.install);
 });
 function b64ToU8(b64) {

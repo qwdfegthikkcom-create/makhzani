@@ -192,6 +192,7 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .note{background:var(--info-bg);border-radius:14px;padding:12px 14px;font-size:14px}
 .note.warn{background:var(--warn-bg)}
 .note.bad{background:var(--bad-bg)}
+.moved{max-width:560px;margin:calc(12px + env(safe-area-inset-top)) auto 12px;width:calc(100% - 24px)}
 .banner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 
 /* الإشعارات المنبثقة */

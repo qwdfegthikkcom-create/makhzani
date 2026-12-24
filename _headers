@@ -1,0 +1,4 @@
+# ترويسات الأمان على Cloudflare (makhzani.app)
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff

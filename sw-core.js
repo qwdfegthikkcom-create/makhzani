@@ -5,12 +5,18 @@ self.makhzaniSW = ({ prefix, version, shell, other }) => {
   // ملفات الكود برقم النسخة، فما تتغير أبد وتطلع من الذاكرة مباشرة
   const versioned = f => /\.(js|css)$/.test(f) && !f.includes('vendor/') ? f + '?v=' + version : f;
   const fixed = url => url.searchParams.get('v') === version || /\/(vendor|fonts|icons)\//.test(url.pathname);
-  const put = (req, res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; };
+  // الاستضافة تحوّل index.html إلى /، والمتصفح يرفض يعرض صفحة محفوظة جاية من تحويل، فنحفظ المحتوى لحاله
+  const plain = async res => res.redirected ? new Response(await res.blob(), { headers: { 'content-type': res.headers.get('content-type') } }) : res;
+  const put = (req, res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(async c => c.put(req, await plain(copy))); } return res; };
   const mine = url => url.startsWith(scope) && !(other && url.startsWith(scope + other));
 
   self.addEventListener('install', e => {
     // no-cache: يتأكد من السيرفر، حتى ما تنحفظ نسخة قديمة موجودة بذاكرة المتصفح
-    e.waitUntil(caches.open(CACHE).then(c => c.addAll(shell.map(f => new Request(versioned(f), { cache: 'no-cache' })))).then(() => self.skipWaiting()));
+    e.waitUntil(caches.open(CACHE).then(c => Promise.all(shell.map(async f => {
+      const req = new Request(versioned(f), { cache: 'no-cache' }), res = await fetch(req);
+      if (!res.ok) throw new Error(f + ' ' + res.status);
+      return c.put(req, await plain(res));
+    }))).then(() => self.skipWaiting()));
   });
   self.addEventListener('activate', e => {
     e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(prefix) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
