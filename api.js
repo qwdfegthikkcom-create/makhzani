@@ -5,9 +5,12 @@
   // نقراه قبل ما تشتغل المكتبة، لأنها تمسح الرابط بعد الدخول
   const landingHash = location.hash.slice(1);
   // لوحة الإدارة إلها جلسة دخول لحالها (data-session)، فالدخول والخروج منها ما يأثر على تطبيق المطعم
-  const sb = window.supabase.createClient(SB_URL, SB_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: document.currentScript.dataset.session || 'mk-auth' },
-  });
+  const KEY = document.currentScript.dataset.session || 'mk-auth';
+  const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: KEY } });
+  // الجلسة المحفوظة بالجهاز بدون انتظار النت. المكتبة تمسحها بنفسها إذا السيرفر رفضها أو صار تسجيل خروج
+  function saved() {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); return s?.refresh_token && s.user?.id ? s : null; } catch { return null; }
+  }
 
   const MSG = {
     'Invalid login credentials': 'الإيميل أو كلمة السر غلط',
@@ -67,12 +70,14 @@
   }
   window.addEventListener('error', e => { if (e.message) logError(e.message, (e.filename || '') + ':' + (e.lineno || 0)); });
   window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && !r.raw && !r.network) logError(r.message || r, (String(r.stack || '').match(/[\w.-]+\.js[^\s)]*/) || [''])[0]); });
-  const uid = async () => (await sb.auth.getUser()).data.user?.id;
+  const uid = async () => (await API.session())?.user.id;
 
   const API = {
     /* ===== المدير ===== */
     landingHash,
-    async session() { return (await sb.auth.getSession()).data.session; },
+    saved,
+    // النت الضعيف يفشّل تجديد الجلسة، فالمكتبة ترجع "ماكو جلسة" وهي بعدها محفوظة. هذا مو تسجيل خروج
+    async session() { return (await sb.auth.getSession()).data.session || saved(); },
     async signIn(email, password) { return ok(await sb.auth.signInWithPassword({ email, password })); },
     async signUp(email, password) {
       const d = ok(await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } }));
@@ -185,12 +190,12 @@
 
     /* ===== الوصفات ===== */
     async recipes(rid, id) {
-      let q = sb.from('recipes').select('*, recipe_lines(pos, item_id, qty, unit)').eq('restaurant_id', rid).order('name');
+      let q = sb.from('recipes').select('*, recipe_lines(pos, item_id, qty, unit, name, cost_iqd)').eq('restaurant_id', rid).order('name');
       if (id) q = q.eq('id', id);
       return ok(await q).map(({ recipe_lines: l, ...r }) => ({ ...r, lines: l.sort((a, b) => a.pos - b.pos) }));
     },
     async saveRecipe(rid, r) {
-      return ok(await sb.rpc('owner_save_recipe', { p_restaurant_id: rid, p_id: r.id, p_name: r.name, p_sell_price: r.sell_price, p_portions: r.portions, p_lines: r.lines }));
+      return ok(await sb.rpc('owner_save_recipe', { p_restaurant_id: rid, p_id: r.id, p_name: r.name, p_sell_price: r.sell_price, p_portions: r.portions, p_lines: r.lines, p_note: r.note || '' }));
     },
     async deleteRecipe(rid, id) { ok(await sb.from('recipes').delete().eq('restaurant_id', rid).eq('id', id)); },
     // آخر أسعار شراء المادة، من الأحدث
@@ -306,7 +311,9 @@
     async setMyName(rid, name) { ok(await sb.rpc('my_display_name_set', { p_restaurant_id: rid, p_name: name })); },
 
     async billing() { return ok(await sb.rpc('billing_info')); }, // {monthly, yearly, method, account, qr?} أو null
-    async reportPayment(rid, plan) { ok(await sb.rpc('owner_report_payment', { p_restaurant_id: rid, p_plan: plan })); },
+    async myPayments(rid) { return ok(await sb.rpc('owner_payments', { p_restaurant_id: rid })); }, // { billing, sub, requests }
+    async reportPayment(rid, plan, ref, receipt) { ok(await sb.rpc('owner_report_payment', { p_restaurant_id: rid, p_plan: plan, p_ref: ref || null, p_receipt: receipt || null })); },
+    async cancelPayment(id) { ok(await sb.rpc('owner_cancel_payment', { p_id: id })); },
 
     /* ===== لوحة الإدارة (panel) ===== */
     async amIAdmin() { return !!ok(await sb.rpc('am_i_admin')); },
@@ -318,6 +325,7 @@
     async adminSetSub(rid, p) {
       return ok(await sb.rpc('admin_set_subscription', { p_restaurant_id: rid, p_plan: p.plan ?? null, p_add_days: p.add_days ?? null, p_days: p.days ?? null, p_ends_at: p.ends_at ?? null, p_is_active: p.is_active ?? null, p_block_reason: p.block_reason ?? null }));
     },
+    async adminDecidePayment(id, yes, reason) { return ok(await sb.rpc('admin_decide_payment', { p_id: id, p_ok: yes, p_reason: reason || null })); },
     async adminBackupNow() { return ok(await sb.rpc('admin_backup_now')); },
     async adminErrors() { return ok(await sb.rpc('admin_errors')); },
     async adminAccounts() { return ok(await sb.rpc('admin_accounts')); },

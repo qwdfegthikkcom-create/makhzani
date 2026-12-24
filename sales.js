@@ -6,6 +6,7 @@
   function needs(dishes, items) {
     const out = new Map(), bad = new Set();
     for (const { r, qty } of dishes) for (const l of r.lines) {
+      if (!l.item_id) continue; // مكتوب باليد، ما إله مادة بالمخزن
       const it = items.find(i => i.id === l.item_id), f = it ? window.MKCost.factor(it, l.unit) : null;
       if (f === null) { bad.add(r.id); continue; }
       out.set(it, (out.get(it) || 0) + l.qty * f * qty / r.portions);
@@ -183,7 +184,7 @@
       try {
         const [recipes, , hand] = await Promise.all([API.recipes(rid()), loadItems(true), handOut()]);
         if (location.hash !== '#/deduct') return;
-        const used = new Set(recipes.flatMap(r => r.lines.map(l => l.item_id))), list = S.items.filter(i => used.has(i.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+        const used = new Set(recipes.flatMap(r => r.lines.map(l => l.item_id).filter(Boolean))), list = S.items.filter(i => used.has(i.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
         const draw = () => {
           $('#main').innerHTML = !list.length ? '<div class="stack"><div class="card empty">اكتب أكلاتك ومكوناتها أول، وبعدها حدد شنو ينقص ويه البيع.</div><a class="btn block" href="#/recipe/new">+ أكلة جديدة</a></div>'
             : `<div class="stack"><div class="note">كل ما ينسجل بيع، منك أو من الموظف، تنقص هاي المواد من المخزن. المادة اللي يسحبها الموظف بالتطبيق للمطبخ <b>طفّيها</b>، حتى ما تنقص مرتين.</div>

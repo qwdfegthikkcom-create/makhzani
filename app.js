@@ -15,6 +15,9 @@ function startOf(period) {
 const isoDay = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const dayText = s => s ? String(s).slice(0, 10).split('-').join('/') : '—';
 const daysTo = s => { const [y, m, d] = s.slice(0, 10).split('-').map(Number), t = new Date(); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5); };
+// الأيام الباقية من الاشتراك
+const daysLeft = r => Math.ceil((new Date(r.subscription_ends_at) - new Date()) / 864e5);
+const daysText = n => n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : `${n} ${n > 2 && n < 11 ? 'أيام' : 'يوم'}`;
 // فترة التقرير أو السجل: f = { period, a, b }
 function rangeOf(f) {
   if (f.period === 'all') return {};
@@ -103,6 +106,8 @@ const push = makePush({
   flag: () => 'mk-push-on-' + rid(), save: s => API.savePush(rid(), s), onChange: () => render(),
   text: { app: 'مخزني', why: 'حتى يوصلك كل سحب حتى لو التطبيق مسدود', test: 'هيج راح توصلك تنبيهات المخزن ✓', done: 'تمام! إشعارات المخزن راح توصل لهذا الموبايل' },
 });
+// آخر قائمة مطاعم تنحفظ بالجهاز، فالتطبيق يفتح مباشرة وبعدها يتأكد من السيرفر
+const keepRests = () => store.set('mk-rests', { uid: API.saved()?.user.id, list: S.rests });
 const itemCost = it => (it?.cost_currency === 'USD' ? (+it.cost_price) * (+S.rest?.usd_rate || 1500) : +it?.cost_price || 0);
 
 /* ================= عناصر عامة ================= */
@@ -136,14 +141,19 @@ function render() {
   if (S.mode === 'owner') {
     if (!S.rest) return onboard();
     syncRest();
-    if (!S.rest.is_active) return blockedScreen();
+    if (!S.rest.is_active && name !== 'pay') return blockedScreen();
+    // هاي الصفحات تطلع فوراً من المحفوظ. الباقي يحتاج إعدادات المطعم الحالية (بداية الدوام وسعر الدولار)، فينتظر أول تحديث
+    if (S.fresh && routes[name] && !['home', 'items', 'alerts', 'more', 'pay'].includes(name)) {
+      shell('', '<div class="empty">لحظة…</div>', { back: '#/home' });
+      return S.fresh.then(() => { if (location.hash.replace(/^#\/?/, '') === h) render(); });
+    }
     const fn = routes[name] || routes.home;
     return fn(...args);
   }
   // غير مسجّل: إذا أكو جلسة مدير محفوظة ندخل مباشرة
   if (!render.checked && name !== 'staff-login') {
     render.checked = true;
-    return API.session().then(s => s ? startOwner() : render()).catch(() => render());
+    return API.session().then(s => s ? startOwner().catch(offline) : render(), () => render());
   }
   if (name === 'code' || ((!name || name === 'home') && pendingCode())) return codeScreen();
   if (name === 'login') return ownerAuth('login');
@@ -165,7 +175,7 @@ function welcome() {
       <a class="choice" href="#/login"><div class="ic" style="background:var(--accent);color:var(--accent-ink)">${I.shield}</div><div><b>دخول المدير / صاحب المطعم</b><span>إدارة المخزن والتنبيهات والتقارير</span></div></a>
       <a class="choice" href="#/staff-login"><div class="ic" style="background:var(--brand);color:var(--brand-ink)">${I.user}</div><div><b>دخول موظف</b><span>بكود المطعم والرمز السري</span></div></a>
     </div>
-    <p class="muted small center" style="margin-top:22px">جديد؟ <a href="#/signup"><b>سجّل مطعمك مجاناً شهر كامل</b></a></p>
+    <p class="muted small center" style="margin-top:22px">جديد؟ <a href="#/signup"><b>سجّل مطعمك وجرّبه 5 أيام مجاناً</b></a></p>
     <p class="muted small center" style="margin:10px 0 0"><a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></p>
   </div>`;
 }
@@ -232,10 +242,10 @@ function ownerAuth(mode) {
   $('#app').innerHTML = `<div class="auth">
     <a href="#/" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
     <h1>${inv ? (sign ? 'انضم كمدير' : 'دخول المدير') : sign ? 'سجّل مطعمك' : 'دخول المدير'}</h1>
-    <p class="lead">${inv ? 'عندك دعوة تصير مدير بمطعم. ' + (sign ? 'سوّ حساب بإيميلك.' : 'ادخل بحسابك حتى تقبلها.') : sign ? 'شهر تجربة مجاني، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
+    <p class="lead">${inv ? 'عندك دعوة تصير مدير بمطعم. ' + (sign ? 'سوّ حساب بإيميلك.' : 'ادخل بحسابك حتى تقبلها.') : sign ? '5 أيام تجربة مجانية، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
     <form class="stack" id="f" novalidate>
       ${sign && !inv ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization"></label>` : ''}
-      <label class="f">الإيميل<input class="input" id="a-email" type="email" required autocomplete="email" inputmode="email" dir="ltr"></label>
+      <label class="f">الإيميل<input class="input" id="a-email" type="email" required autocomplete="${sign ? 'email' : 'username'}" inputmode="email" dir="ltr" value="${sign ? '' : esc(store.get('mk-email', ''))}"></label>
       <label class="f">كلمة السر ${sign ? '<small>(8 أحرف أو أكثر)</small>' : ''}<input class="input" id="a-pass" type="password" required minlength="${sign ? 8 : 6}" autocomplete="${sign ? 'new-password' : 'current-password'}" dir="ltr"></label>
       <div id="a-err"></div>
       <button class="btn block" id="a-go">${sign ? 'إنشاء الحساب' : 'دخول'}</button>
@@ -273,6 +283,7 @@ function ownerAuth(mode) {
           return;
         }
       } else await API.signIn(email, pass);
+      store.set('mk-email', email);
       await startOwner();
     } catch (ex) {
       err(ex.message); btn.disabled = false; btn.textContent = sign ? 'إنشاء الحساب' : 'دخول';
@@ -283,6 +294,7 @@ function ownerAuth(mode) {
       }
     }
   };
+  if (S.outMsg) { err(S.outMsg); S.outMsg = ''; }
   if (S.linkExpired) { S.linkExpired = false; err(LINK_EXPIRED + ' جرّب تسجّل دخول، وإذا تريد كلمة سر جديدة اكتب إيميلك واضغط "نسيت كلمة السر".'); }
 }
 const LINK_EXPIRED = 'هذا الرابط منتهي أو مستخدم من قبل.';
@@ -323,7 +335,13 @@ async function startOwner() {
   try {
     const inv = store.get('mk-invite', null);
     if (inv) { store.del('mk-invite'); const r = await inviteSheet(inv); if (r) store.set('mk-rid', r); }
-    S.rests = await API.myRestaurants();
+    // مرة ثانية بنفس الحساب: يفتح من المحفوظ وما ينتظر السيرفر
+    const mem = store.get('mk-rests', null), fast = !inv && mem?.uid === API.saved()?.user.id && mem?.list.length;
+    S.rests = fast ? mem.list : await API.myRestaurants();
+    if (fast) {
+      const fresh = S.fresh = Promise.race([new Promise(ok => setTimeout(() => syncRest(true).finally(ok))), new Promise(ok => setTimeout(ok, 5000))]);
+      fresh.then(() => { if (S.fresh === fresh) S.fresh = null; });
+    }
     const pending = store.get('mk-pending-rest', null);
     if (!S.rests.length && pending && !inv) {
       try { await API.createRestaurant(pending.name, pending.owner); S.rests = await API.myRestaurants(); store.del('mk-pending-rest'); }
@@ -332,14 +350,19 @@ async function startOwner() {
     const saved = store.get('mk-rid', null);
     S.rest = S.rests.find(r => r.id === saved) || S.rests[0] || null;
     S.del = null;
-    if (S.rest) await Promise.all([enterRestaurant(), API.accountDeletion().then(d => { S.del = d.delete_at; }, () => {})]);
+    if (!fast) keepRests();
+    if (S.rest) {
+      enterRestaurant();
+      API.accountDeletion().then(d => { S.del = d.delete_at; if (S.del) $('.shell > main')?.insertAdjacentHTML('beforebegin', AC.banner()); }, () => {});
+    }
+    if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); // حتى المتصفح ما يمسح جلسة الدخول. فايرفوكس يسأل المستخدم، فما نطلبها منه
   } finally { S.hold = false; }
   const pi = store.get('mk-pending-item', null);
   if (pi && S.rest) { store.del('mk-pending-item'); return go('#/move/out/' + pi); }
   if (/^(#\/?(login|signup|code|home)?)?$/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/home');
   render();
 }
-async function enterRestaurant() {
+function enterRestaurant() {
   store.set('mk-rid', S.rest.id);
   S.items = []; S.itemsAt = 0; S.sups = []; logPeople = new Set();
   restAt = Date.now();
@@ -355,11 +378,14 @@ async function syncRest(now) {
   restAt = Date.now();
   const was = S.rest, could = canWrite();
   let list; try { list = await API.myRestaurants(); } catch { return; }
+  if (S.rest !== was || S.mode !== 'owner') return;
   const cur = list.find(r => r.id === was.id);
-  if (!cur || S.rest !== was) return;
-  S.rests = list; S.rest = cur;
-  if (cur.is_active && !was.is_active) await enterRestaurant();
-  if (cur.is_active !== was.is_active || canWrite() !== could) render();
+  S.rests = list; keepRests();
+  if (!cur) { S.rest = list[0] || null; if (S.rest) enterRestaurant(); return go('#/home'); } // انشال من هذا المطعم
+  S.rest = cur;
+  if (cur.is_active && !was.is_active) enterRestaurant();
+  const moved = cur.subscription_ends_at !== was.subscription_ends_at && /^#\/(home|more)?$/.test(location.hash);
+  if (cur.is_active !== was.is_active || canWrite() !== could || moved) render();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncRest(); });
 function blockedScreen() {
@@ -371,7 +397,7 @@ function blockedScreen() {
     <div class="note" style="margin-bottom:16px">بياناتكم محفوظة، وترجع مثل ما هي لما يتفعل المطعم.</div>
     <div class="stack">
       <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/${WHATSAPP.replace(/\D/g, '')}?text=${encodeURIComponent(text)}">تواصل واتساب</a>
-      <button class="btn dark block" data-pay>${PAY_TXT}</button>
+      <a class="btn dark block" href="#/pay">ادفع الاشتراك</a>
       <button class="btn ghost block" id="bl-re">تفعّل؟ جرّب مرة ثانية</button>
       ${S.rests.filter(x => x.id !== r.id).map(x => `<button class="btn ghost block" data-rest="${x.id}">افتح ${esc(x.name)}</button>`).join('')}
       <button class="btn ghost block" id="bl-out">تسجيل خروج</button>
@@ -380,34 +406,8 @@ function blockedScreen() {
   $('#bl-out').onclick = ownerLogout;
   $$('[data-rest]').forEach(b => b.onclick = () => switchRest(b.dataset.rest));
 }
-// المدير يشوف السعر ووين يحوّل، وبعدها يگول "حوّلت". الإدارة تستلم تنبيه وتأكد الفلوس وتفعّل، والبلاغ لحاله ما يمدد الاشتراك.
-const PAY_TXT = '💰 السعر وطريقة الدفع', PAY_BTN = `<button type="button" class="btn dark sm" data-pay>${PAY_TXT}</button>`;
-async function paySheet() {
-  sheet('<div class="empty" id="pay-load">لحظة…</div>');
-  let b;
-  try { b = await API.billing(); } catch (e) { if ($('#pay-load')) { closeSheet(); toast(e.message, 'danger'); } return; }
-  if (!$('#pay-load')) return; // سد النافذة قبل ما توصل البيانات
-  const plans = [['monthly', 'شهر'], ['yearly', 'سنة']].filter(([k]) => !b || b[k]);
-  sheet(`<h3>اشتراك ${esc(S.rest.name)}</h3>
-    ${b ? `<div class="card stack" style="margin-bottom:12px">
-      ${plans.map(([k, t]) => `<div class="banner"><span>سعر ال${t}</span><b class="num">${money(b[k])}</b></div>`).join('')}
-      <div class="banner"><span>حوّل على ${esc(b.method)}<br><b class="num" dir="ltr" style="font-size:18px;overflow-wrap:anywhere">${esc(b.account)}</b></span><button type="button" class="btn ghost sm" id="pay-copy">نسخ الرقم</button></div>
-      ${b.qr ? `<div class="qr-box"><div class="qr">${qrSvg(b.qr)}</div><p class="small muted" style="text-align:center;margin:0">امسح الرمز بتطبيق الدفع.<br>إذا التطبيق بنفس الموبايل، احفظ صورة الرمز واختارها من ماسح التطبيق.</p><div class="row2" style="width:100%"><button type="button" class="btn ghost sm" id="pay-qc">نسخ الرمز</button><button type="button" class="btn ghost sm" id="pay-qr">حفظ صورة الرمز</button></div></div>` : ''}</div>`
-    : `<p class="muted" style="margin-top:-4px">السعر ورقم التحويل نرسلهم إلك واتساب: <span class="num">${WHATSAPP}</span></p>`}
-    <p class="muted" style="margin:0 0 10px">بعد ما تحوّل الفلوس بلّغنا من هنا. نتأكد منها ونفعّل اشتراكك.</p>
-    <div class="${plans.length > 1 ? 'row2' : 'stack'}">${plans.map(([k, t], i) => `<button class="btn ${i ? 'dark' : ''}" data-plan="${k}">حوّلت مبلغ ال${t}</button>`).join('')}</div>`, el => {
-    $('#pay-copy', el) && ($('#pay-copy', el).onclick = () => copy(b.account));
-    $('#pay-qc', el) && ($('#pay-qc', el).onclick = async () => {
-      // الصورة تنرسل كـPromise لأن سفاري ينسخ بس بنفس لحظة الضغطة
-      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': qrPng(b.qr) })]); toast('انتسخت صورة الرمز ✓', 'ok'); }
-      catch { toast('المتصفح ما يسمح بنسخ الصور. اضغط "حفظ صورة الرمز"', 'danger'); }
-    });
-    $('#pay-qr', el) && ($('#pay-qr', el).onclick = async () => saveFile('makhzani-pay.png', await qrPng(b.qr)));
-    $$('[data-plan]', el).forEach(x => x.onclick = () => busy(x, async () => { await API.reportPayment(rid(), x.dataset.plan); closeSheet(); toast('وصل خبر الدفع للإدارة ✓', 'ok'); }));
-  });
-}
-document.addEventListener('click', e => { if (e.target.closest?.('[data-pay]') && S.rest) paySheet(); });
-async function switchRest(id) { S.rest = S.rests.find(r => r.id === id); await enterRestaurant(); go('#/home'); }
+const PAY_BTN = '<a class="btn dark sm" href="#/pay">اشترك أو جدد</a>';
+async function switchRest(id) { S.rest = S.rests.find(r => r.id === id); enterRestaurant(); go('#/home'); }
 async function refreshUnread() {
   try { S.unread = await API.unreadCount(rid()); } catch { /* ignore */ }
   $$('[data-unread]').forEach(b => { b.textContent = S.unread > 99 ? '99+' : S.unread; b.classList.toggle('hide', !S.unread); });
@@ -417,14 +417,14 @@ function onLiveNotification(n) {
   toast(n.body, n.severity === 'danger' ? 'danger' : '', n.title);
   beep(n.severity);
   S.itemsAt = 0;
-  if (n.kind === 'subscription') syncRest(true); // الإدارة فعّلت الاشتراك، فيشتغل هسه بدون إعادة فتح
+  if (n.kind === 'subscription') syncRest(true).then(() => { if (location.hash === '#/pay') render(); }); // الإدارة حسمت الدفع، فيشتغل هسه بدون إعادة فتح
   const h = location.hash;
   if (h.startsWith('#/alerts') || h.startsWith('#/home') || h === '' || h === '#/') render();
 }
 
 // التجربة مرة وحدة لكل حساب، فالمطعم الجديد ممكن يحتاج تفعيل
 function trialNote(r) {
-  if (new Date(r.subscription_ends_at) <= new Date()) toast('شهر التجربة مرة وحدة لكل حساب. حتى يشتغل ' + r.name + ' تواصل واتساب: ' + WHATSAPP, 'danger', 'المطعم يحتاج تفعيل');
+  if (new Date(r.subscription_ends_at) <= new Date()) toast('التجربة مرة وحدة لكل حساب. حتى يشتغل ' + r.name + ' افتح: المزيد ← الاشتراك والدفع', 'danger', 'المطعم يحتاج تفعيل');
 }
 function onboard() {
   const p = store.get('mk-pending-rest', {});
@@ -438,24 +438,34 @@ function onboard() {
       <button class="btn ghost block" type="button" id="o-out">تسجيل خروج</button>
     </form></div>`;
   $('#o-out').onclick = ownerLogout;
-  $('#o-inv').onclick = async () => { const r = await inviteSheet(null); if (r) { S.rests = await API.myRestaurants(); S.rest = S.rests.find(x => x.id === r) || S.rests[0]; await enterRestaurant(); go('#/home'); } };
+  $('#o-inv').onclick = async () => { const r = await inviteSheet(null); if (r) { S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r) || S.rests[0]; enterRestaurant(); go('#/home'); } };
   $('#f').onsubmit = e => {
     e.preventDefault();
     busy($('#o-go'), async () => {
       const r = await API.createRestaurant($('#o-rest').value.trim(), 'المدير');
       store.del('mk-pending-rest');
-      S.rests = await API.myRestaurants(); S.rest = S.rests.find(x => x.id === r.id) || S.rests[0];
-      await enterRestaurant(); go('#/items'); trialNote(r);
+      S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r.id) || S.rests[0];
+      enterRestaurant(); go('#/items'); trialNote(r);
     });
   };
 }
+let leaving = false;
 async function ownerLogout() {
-  if (S.rest) await push.off();
-  PH.clear(); store.del('mk-otp'); API.unlisten(); await API.signOut(); render.checked = true; S.mode = null; S.rest = null; S.rests = []; store.del('mk-rid'); go('#/');
+  leaving = true;
+  try { if (S.rest) await push.off(); await API.signOut(); } finally { leaving = false; }
+  forget(); go('#/');
 }
+// يمسح كل بيانات المدير من الجهاز
+function forget() {
+  PH.clear(); store.del('mk-otp'); store.del('mk-rests'); store.del('mk-views'); store.del('mk-pay'); store.del('mk-rid'); API.unlisten();
+  render.checked = true; S.mode = null; S.rest = null; S.rests = []; S.items = []; S.itemsAt = 0;
+}
+// السيرفر رفض الجلسة (كلمة السر تغيرت أو الحساب انحذف)
+function sessionLost() { forget(); S.outMsg = 'انتهت الجلسة. سجّل دخول من جديد.'; }
+API.onSignedOut(() => { if (!leaving && S.mode === 'owner') { sessionLost(); go('#/login'); } });
 
 /* ================= هيكل شاشات المدير ================= */
-function shell(active, body, { title, sub, back } = {}) {
+function shell(active, body, { title, sub, back, pay } = {}) {
   const nav = [['home', 'الرئيسية', I.home], ['items', 'المواد', I.box], ['log', 'السجل', I.log], ['alerts', 'التنبيهات', I.bell], ['more', 'المزيد', I.more]];
   $('#app').innerHTML = `<div class="shell">
     <header class="topbar">
@@ -463,7 +473,7 @@ function shell(active, body, { title, sub, back } = {}) {
       <div class="title"><b>${esc(title || S.rest?.name || 'مخزني')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
       <a class="icon-btn" href="#/alerts" aria-label="التنبيهات">${I.bell}<span class="badge ${S.unread ? '' : 'hide'}" data-unread>${S.unread}</span></a>
     </header>
-    ${S.rest && !canWrite() ? `<div class="note bad" style="margin-bottom:12px"><b>الاشتراك منتهي</b> — النظام بوضع القراءة فقط. للتجديد اضغط الزر أو تواصل واتساب: <span class="num">${WHATSAPP}</span><br><span style="display:inline-block;margin-top:8px">${PAY_BTN}</span></div>` : ''}
+    ${S.rest && !canWrite() && !pay ? `<div class="note bad banner" style="margin-bottom:12px"><span><b>الاشتراك منتهي</b><br>تشوف بياناتك بس، وما تگدر تسجل.</span>${PAY_BTN}</div>` : ''}
     ${AC.banner()}
     <main id="main">${body}</main>
   </div>
@@ -481,25 +491,45 @@ function stockState(it) {
   if (+it.min_qty > 0 && s <= +it.min_qty) return ['warn', 'قرب يخلص'];
   return ['ok', 'متوفر'];
 }
+// آخر نسخة من الصفحة تطلع مباشرة، وبعدها تتحدث من السيرفر. load ترجع البيانات و draw يرسمها
+async function live(key, load, draw, seed) {
+  const id = rid(), box = $('#main'), all = store.get('mk-views', null), views = all?.rid === id ? all : { rid: id }, old = seed ?? views[key];
+  const here = () => box.isConnected && rid() === id; // الصفحة بعدها مفتوحة وما تبدلت
+  if (old) draw(old);
+  let now;
+  try { now = await load(); }
+  catch (e) {
+    if (!here()) return;
+    if (!old) return failBox(e);
+    return $('#main').insertAdjacentHTML('afterbegin', `<div class="note warn" style="margin-bottom:12px">${e.network ? 'ماكو نت. هاي آخر أرقام محفوظة بموبايلك.' : esc(e.message)}</div>`);
+  }
+  if (rid() !== id || S.mode !== 'owner') return;
+  const cur = store.get('mk-views', null);
+  store.set('mk-views', { ...(cur?.rid === id ? cur : { rid: id }), [key]: now });
+  if (here() && (!old || JSON.stringify(old) !== JSON.stringify(now))) draw(now);
+}
 function loading() { const m = $('#main'); if (m) m.innerHTML = '<div class="empty">لحظة…</div>'; }
 function failBox(e) { const m = $('#main'); if (m) { m.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost block" style="margin-top:10px" id="retry">إعادة المحاولة</button>`; $('#retry').onclick = () => location.reload(); } }
 
 /* ---------- الرئيسية ---------- */
-routes.home = async () => {
+routes.home = () => {
   shell('home', '<div class="empty">لحظة…</div>');
-  try {
+  return live('home', async () => {
     const [items, rep, notifs] = await Promise.all([loadItems(true), API.report(rid(), startOf('today')), API.notifications(rid(), 6)]);
+    return { items, rep, notifs, day: isoDay() };
+  }, ({ items, rep, notifs, day }) => {
+    if (day !== isoDay()) rep = { totals: { out_n: 0, out_v: 0, waste_n: 0, waste_v: 0 } }; // أرقام البارحة ما تطلع على إنها اليوم
     PH.load();
     const active = items.filter(i => !i.archived);
     const value = active.reduce((a, i) => a + Math.max(+i.stock, 0) * itemCost(i), 0);
     const low = active.filter(i => ['bad', 'warn'].includes(stockState(i)[0]));
     const t = rep.totals, outVal = +t.out_v + +t.waste_v;
     const exp = active.filter(i => i.expiry_date && daysTo(i.expiry_date) <= S.rest.expiry_alert_days).length;
-    const days = Math.ceil((new Date(S.rest.subscription_ends_at) - new Date()) / 864e5);
+    const days = daysLeft(S.rest);
     const sells = items.some(i => i.sale_deduct !== null); // سجّل بيع من قبل، فزر البيع يطلع بالرئيسية
     $('#main').innerHTML = `
       ${push.banner()}
-      ${S.rest.plan === 'trial' && days <= 7 && days > 0 ? `<div class="note warn" style="margin-bottom:12px">باقي <b>${days}</b> يوم على الفترة التجريبية. للاشتراك اضغط الزر أو تواصل واتساب: <span class="num">${WHATSAPP}</span><br><span style="display:inline-block;margin-top:8px">${PAY_BTN}</span></div>` : ''}
+      ${days <= 7 && days > 0 ? `<div class="note warn banner" style="margin-bottom:12px"><span>${S.rest.plan === 'trial' ? 'التجربة المجانية' : 'اشتراكك'}: باقي <b>${daysText(days)}</b></span>${PAY_BTN}</div>` : ''}
       ${!active.length ? `<div class="card stack"><h2>ابدأ بإضافة مواد مخزنك</h2><p class="muted" style="margin:0">ضيف المواد بإيدك أو اختار قائمة جاهزة وعدّلها.</p><div class="row2"><button class="btn" data-tpl="مطعم">قائمة مطعم جاهزة</button><button class="btn dark" data-tpl="كافيه">قائمة كافيه جاهزة</button></div><div class="row2"><a class="btn ghost" href="#/import">استيراد من Excel</a><a class="btn ghost" href="#/items">أضيفها بإيدي</a></div></div>` : ''}
       <div class="hero">
         <span class="lbl">قيمة المخزن الحالية تقريباً</span>
@@ -530,7 +560,7 @@ routes.home = async () => {
       S.itemsAt = 0; go('#/items');
     }));
     bindNotifRows();
-  } catch (e) { failBox(e); }
+  });
 };
 function itemRow(it) {
   const [k, t] = stockState(it);
@@ -545,24 +575,28 @@ function bindNotifRows() {
 
 /* ---------- المواد ---------- */
 let itemFilter = { q: '', cat: '', archived: false };
-routes.items = async () => {
+routes.items = () => {
   shell('items', '<div class="empty">لحظة…</div>');
-  try {
-    await loadItems(true);
+  const rows = () => {
+    const q = itemFilter.q.trim();
+    const list = S.items.filter(i => !!i.archived === itemFilter.archived && (!itemFilter.cat || i.category === itemFilter.cat) && (!q || i.name.includes(q) || i.category.includes(q)));
+    return list.length ? list.map(itemRow).join('') : `<div class="empty">${S.items.length ? 'ماكو نتائج' : 'ما ضفت مواد بعد. اضغط + حتى تضيف أول مادة.'}</div>`;
+  };
+  return live('items', () => loadItems(true), list => {
+    S.items = list;
     PH.load();
+    if (document.activeElement?.id === 'q') { $('#il').innerHTML = rows(); return; } // يكتب بالبحث، فما ننزل الكيبورد
     const draw = () => {
       const cats = [...new Set(S.items.filter(i => !i.archived).map(i => i.category))];
-      const q = itemFilter.q.trim();
-      const list = S.items.filter(i => !!i.archived === itemFilter.archived && (!itemFilter.cat || i.category === itemFilter.cat) && (!q || i.name.includes(q) || i.category.includes(q)));
       $('#main').innerHTML = `
         <div class="stack">
           <div class="row2"><button class="btn ghost sm" id="iscan">📷 مسح QR</button><a class="btn ghost sm" href="#/labels">🖨️ طباعة ملصقات QR</a></div>
           <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(itemFilter.q)}" autocomplete="off"></div>
           <div class="chips"><button class="chip ${!itemFilter.cat && !itemFilter.archived ? 'on' : ''}" data-cat="">الكل</button>${cats.map(c => `<button class="chip ${itemFilter.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}<button class="chip ${itemFilter.archived ? 'on' : ''}" data-arch="1">المؤرشفة</button></div>
-          <div class="list">${list.length ? list.map(itemRow).join('') : `<div class="empty">${S.items.length ? 'ماكو نتائج' : 'ما ضفت مواد بعد. اضغط + حتى تضيف أول مادة.'}</div>`}</div>
+          <div class="list" id="il">${rows()}</div>
         </div>
         ${canWrite() ? `<button class="fab" id="add" aria-label="إضافة مادة">${I.plus}</button>` : ''}`;
-      const qi = $('#q'); qi.oninput = () => { itemFilter.q = qi.value; const pos = qi.selectionStart; draw(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
+      $('#q').oninput = e => { itemFilter.q = e.target.value; $('#il').innerHTML = rows(); };
       $$('[data-cat]').forEach(b => b.onclick = () => { itemFilter.cat = b.dataset.cat; itemFilter.archived = false; draw(); });
       $('[data-arch]').onclick = () => { itemFilter.archived = !itemFilter.archived; itemFilter.cat = ''; draw(); };
       $('#add') && ($('#add').onclick = () => itemForm());
@@ -574,7 +608,7 @@ routes.items = async () => {
       };
     };
     draw();
-  } catch (e) { failBox(e); }
+  }, S.items.length ? S.items : undefined);
 };
 
 async function loadSups(force) {
@@ -889,24 +923,25 @@ routes.log = async () => {
 };
 
 /* ---------- التنبيهات ---------- */
-routes.alerts = async () => {
+routes.alerts = () => {
   shell('alerts', '<div class="empty">لحظة…</div>', { title: 'التنبيهات' });
-  try {
-    const list = await API.notifications(rid(), 150);
+  return live('alerts', () => API.notifications(rid(), 60), list => {
     $('#main').innerHTML = `${push.banner(true)}
       <div class="section-h" style="margin-top:6px"><h2>${list.filter(n => !n.is_read).length} غير مقروءة</h2>${list.some(n => !n.is_read) ? '<button class="btn ghost sm" id="all">تعليم الكل كمقروء</button>' : ''}</div>
       <div class="list">${list.length ? list.map(notifRow).join('') : '<div class="empty">ماكو تنبيهات بعد</div>'}</div>`;
     push.bind(); bindNotifRows();
     $('#all') && ($('#all').onclick = () => busy($('#all'), async () => { await API.markRead(rid()); S.unread = 0; refreshUnread(); routes.alerts(); }));
-  } catch (e) { failBox(e); }
+  });
 };
 
 /* ---------- المزيد ---------- */
 routes.more = () => {
-  shell('more', `<div class="list">
+  const days = daysLeft(S.rest);
+  shell('more', `<a class="row card" href="#/pay" style="margin-bottom:12px"><span class="icon-btn" style="border:0;background:var(--bg)">${I.card}</span><div class="main"><b>الاشتراك والدفع</b><span>السعر، والتحويل، وتأكيد الدفع</span></div><span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></a>
+  <div class="list">
     ${[['suppliers', 'الموردين والفواتير', 'الفواتير والدفعات والديون', I.truck], ['order', 'قائمة الطلب', 'النواقص جاهزة تندز للمورد بالواتساب', I.cart], ['recipes', 'الوصفات وكلفة الأكل', 'شكد تكلفك كل أكلة وشكد تربح منها', I.pot], ['sales', 'المبيعات', 'سجّل شكد بعت، والمكونات تنقص من المخزن', I.sale], ...(S.rest.my_role === 'owner' ? [['profit', 'الربح الصافي', 'ربحك بعد الإيجار والرواتب والغاز', I.net]] : []), ...(S.rests.length > 1 ? [['transfer', 'النقل بين الفروع', 'تنقص من فرع وتنضاف للثاني سوية', I.swap]] : []), ['expiry', 'الصلاحيات', 'شنو منتهي وشنو قرب ينتهي', I.clock],
       ['count', 'الجرد وكشف النقص', 'شكد لازم يبقى، وشكد موجود فعلاً', I.count], ['import', 'استيراد من Excel', 'ضيف كل موادك من ملف واحد', I.in], ['reports', 'التقارير', 'المصروف والتالف وأكثر المواد', I.chart],
-      ['team', 'الموظفين والمدراء', 'الموظفين ورموزهم، ودعوة مدراء', I.team], ['settings', 'الإعدادات', 'الدوام والتنبيهات والاشتراك', I.gear]]
+      ['team', 'الموظفين والمدراء', 'الموظفين ورموزهم، ودعوة مدراء', I.team], ['settings', 'الإعدادات', 'اسم المطعم والدوام والتنبيهات', I.gear]]
       .map(([k, t, d, ic]) => `<a class="row" href="#/${k}"><span class="icon-btn" style="border:0;background:var(--bg)">${ic}</span><div class="main"><b>${t}</b><span>${d}</span></div></a>`).join('')}
   </div>
   ${S.rests.length > 1 ? `<div class="section-h"><h2>مطاعمي</h2></div><div class="list">${S.rests.map(r => `<button class="row" data-rest="${r.id}"><div class="main"><b>${esc(r.name)}</b><span>كود ${esc(r.code)}</span></div>${r.id === rid() ? '<span class="pill ok">الحالي</span>' : r.is_active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('')}</div>` : ''}
@@ -920,7 +955,7 @@ routes.more = () => {
   $('#newrest').onclick = () => sheet(`<h3>مطعم أو فرع جديد</h3><form class="stack" id="nf"><label class="f">الاسم<input class="input" id="n-name" required maxlength="80"></label><button class="btn block" id="n-go">إنشاء</button></form>`, el => {
     $('#nf', el).onsubmit = e => { e.preventDefault(); busy($('#n-go'), async () => {
       const r = await API.createRestaurant($('#n-name').value.trim(), S.rest.my_name);
-      S.rests = await API.myRestaurants(); S.rest = S.rests.find(x => x.id === r.id); await enterRestaurant(); closeSheet(); go('#/home'); trialNote(r);
+      S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r.id); enterRestaurant(); closeSheet(); go('#/home'); trialNote(r);
     }); };
   });
 };
@@ -1039,8 +1074,7 @@ function staffForm(s = {}) {
 
 /* ---------- الإعدادات ---------- */
 routes.settings = () => {
-  const r = S.rest;
-  const days = Math.ceil((new Date(r.subscription_ends_at) - new Date()) / 864e5);
+  const r = S.rest, days = daysLeft(r);
   shell('more', `<form class="stack" id="stf" novalidate>
       <div class="card stack">
         <h2 style="font-size:17px">المطعم</h2>
@@ -1062,9 +1096,7 @@ routes.settings = () => {
       <button class="btn block" id="st-go">حفظ الإعدادات</button>
       <div class="card stack">
         <h2 style="font-size:17px">الاشتراك</h2>
-        <div class="banner"><span>${r.plan === 'trial' ? 'فترة تجريبية' : 'اشتراك فعّال'}</span><span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + days + ' يوم' : 'منتهي'}</span></div>
-        <p class="small muted" style="margin:0">ينتهي بتاريخ ${new Date(r.subscription_ends_at).toLocaleDateString('en-GB')}. للتجديد اضغط الزر أو تواصل واتساب: <span class="num">${WHATSAPP}</span></p>
-        ${PAY_BTN}
+        <div class="banner"><span>${r.plan === 'trial' ? 'فترة تجريبية' : 'اشتراك فعّال'} <span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></span>${PAY_BTN}</div>
         <p class="small muted" style="margin:0">كود المطعم: <b class="num">${esc(r.code)}</b></p>
       </div>
       ${installCard()}
@@ -1450,7 +1482,7 @@ window.MKPurchases({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid
   isoDay, dayText, daysTo, dateStr, batchRow, bindBatchRows, scanBarcode, findByCode, saveFile, fileName, printDoc, docTable, stockState, priceDiff });
 
 /* ================= الوصفات وكلفة الأكل (recipes.js) ================= */
-window.MKRecipes({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName });
+window.MKRecipes({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS });
 
 /* ================= المبيعات (sales.js) ================= */
 const MKS = window.MKSales({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, saveFile, fileName,
@@ -1462,12 +1494,18 @@ window.MKCounts({ $, $$, S, API, routes, esc, fmt, money, uuid, store, rid, go, 
 /* ================= المصاريف والربح الصافي (profit.js) ================= */
 window.MKProfit({ $, $$, S, API, routes, I, esc, money, uuid, rid, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, saveFile, fileName, isoDay, dayText });
 
-/* ================= النقل بين الفروع (branches.js) وصور المواد (photos.js) وحذف الحساب (account.js) ================= */
+/* ================= النقل بين الفروع (branches.js) وصور المواد (photos.js) والدفع (pay.js) وحذف الحساب (account.js) ================= */
 window.MKBranches({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr });
 const PH = window.MKPhotos({ $, $$, S, API, esc, rid, sheet, closeSheet, confirmBox, busy, toast });
+window.MKPay({ $, $$, S, API, routes, I, esc, money, store, rid, shell, confirmBox, busy, toast, failBox, copy, saveFile, qrSvg, qrPng, WHATSAPP, dayText, isoDay, dateStr, daysLeft, daysText });
 const AC = window.MKAccount({ $, S, API, routes, esc, shell, confirmBox, busy, toast, failBox, dayText, isoDay });
 
 /* ================= التشغيل ================= */
+// أول فتحة بدون نت: ماكو شي محفوظ نعرضه، بس المستخدم يبقى داخل
+function offline(e) {
+  $('#app').innerHTML = `<div class="auth"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div><h1>ما كدرنا نفتح مطعمك</h1><p class="lead">${esc(e.message)}. دخولك محفوظ، بس نحتاج النت.</p><button class="btn block" id="of-go">جرّب مرة ثانية</button></div>`;
+  $('#of-go').onclick = () => location.reload();
+}
 async function boot() {
   if ('serviceWorker' in navigator) swReady().catch(() => {});
   const qInv = new URLSearchParams(location.search).get('invite');
@@ -1482,8 +1520,8 @@ async function boot() {
   S.hold = fromLink || badLink; // مكتبة الدخول تنظف الرابط بنفسها، وهذا ما لازم يشغّل الدخول مرتين
   try {
     if (fromLink || badLink) await new Promise(r => setTimeout(r, 400));
-    const s = await API.session();
-    if (s) {
+    // الجلسة محفوظة بالجهاز: ندخل مباشرة، وتتجدد ويه أول طلب للسيرفر
+    if ((!fromLink && API.saved()) || await API.session()) {
       started = true;
       if (fromLink || badLink) history.replaceState(null, '', location.pathname + '#/home');
       await startOwner();
@@ -1491,9 +1529,11 @@ async function boot() {
       if (fromLink && back.get('type') === 'recovery') newPassword();
       return;
     }
-  } catch (e) { /* ignore */ }
+  } catch (e) { if (started) return offline(e); }
   S.hold = false;
   if (badLink && !started) { S.linkExpired = true; history.replaceState(null, '', location.pathname + '#/login'); }
+  // كان داخل والسيرفر رفض جلسته قبل ما يفتح التطبيق
+  else if (!started && store.get('mk-rests', null)) { sessionLost(); history.replaceState(null, '', location.pathname + '#/login'); }
   if (!started) render();
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'open' && e.data.url) location.hash = e.data.url.split('#')[1] || '/alerts'; });

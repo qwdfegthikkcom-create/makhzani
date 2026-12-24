@@ -1,11 +1,16 @@
 /* مخزني — أساس الـService Worker المشترك بين تطبيق المطاعم (sw.js) ولوحة الإدارة (panel/sw.js): يشتغل بدون نت + يستقبل الإشعارات */
 // prefix: كاش هذا التطبيق بس، لأن الاثنين على نفس الموقع وما لازم واحد يمسح كاش الثاني. other: مجلد مو تابع لهذا التطبيق.
 self.makhzaniSW = ({ prefix, version, shell, other }) => {
-  const CACHE = prefix + version, scope = self.registration.scope;
+  const CACHE = prefix + version, scope = self.registration.scope, SLOW = 1500;
+  // ملفات الكود برقم النسخة، فما تتغير أبد وتطلع من الذاكرة مباشرة
+  const versioned = f => /\.(js|css)$/.test(f) && !f.includes('vendor/') ? f + '?v=' + version : f;
+  const fixed = url => url.searchParams.get('v') === version || /\/(vendor|fonts|icons)\//.test(url.pathname);
+  const put = (req, res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; };
   const mine = url => url.startsWith(scope) && !(other && url.startsWith(scope + other));
 
   self.addEventListener('install', e => {
-    e.waitUntil(caches.open(CACHE).then(c => c.addAll(shell)).then(() => self.skipWaiting()));
+    // no-cache: يتأكد من السيرفر، حتى ما تنحفظ نسخة قديمة موجودة بذاكرة المتصفح
+    e.waitUntil(caches.open(CACHE).then(c => c.addAll(shell.map(f => new Request(versioned(f), { cache: 'no-cache' })))).then(() => self.skipWaiting()));
   });
   self.addEventListener('activate', e => {
     e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(prefix) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -16,18 +21,16 @@ self.makhzaniSW = ({ prefix, version, shell, other }) => {
     const url = new URL(req.url);
     if (url.hostname.endsWith('supabase.co')) return; // البيانات دائماً من السيرفر
     if (other && url.href.startsWith(scope + other)) return;
-    // ملفات التطبيق: من الشبكة أولاً، وإذا ماكو نت من الذاكرة
-    if (url.origin === location.origin) {
-      e.respondWith(fetch(req).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-        return res;
-      }).catch(() => caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true }).then(r => r || c.match('index.html')))));
+    if (url.origin !== location.origin) return;
+    if (fixed(url)) {
+      e.respondWith(caches.open(CACHE).then(c => c.match(req)).then(r => r || fetch(req).then(res => put(req, res)).catch(() => caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true })).then(r => r || Response.error()))));
       return;
     }
-    // الخطوط
-    if (url.hostname.includes('fonts.g')) {
-      e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => { const c = res.clone(); caches.open(CACHE).then(x => x.put(req, c)); return res; })));
-    }
+    // الصفحة نفسها: من الشبكة حتى يوصل التحديث، وإذا النت بطيء أو ماكو تطلع المحفوظة
+    const saved = () => caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? c.match('index.html') : undefined)));
+    const net = fetch(req).then(res => put(req, res));
+    e.waitUntil(net.catch(() => {}));
+    e.respondWith(Promise.race([net.catch(() => null), new Promise(r => setTimeout(r, SLOW, null))]).then(async r => r || await saved() || net));
   });
 
   self.addEventListener('push', e => {

@@ -101,8 +101,9 @@ function subState(r) {
   const days = Math.ceil((new Date(r.subscription_ends_at) - new Date()) / 864e5);
   if (!r.is_active) return ['bad', '🔒 محظور', days];
   if (days <= 0) return ['bad', 'منتهي', days];
-  if (r.plan === 'trial') return [days <= 7 ? 'warn' : '', 'تجريبي · ' + days + ' يوم', days];
-  return [days <= 7 ? 'warn' : 'ok', (PLANS[r.plan] || r.plan) + ' · ' + days + ' يوم', days];
+  const word = days === 1 ? 'يوم واحد' : days === 2 ? 'يومين' : `${days} ${days < 11 ? 'أيام' : 'يوم'}`;
+  if (r.plan === 'trial') return [days <= 7 ? 'warn' : '', 'تجريبي · ' + word, days];
+  return [days <= 7 ? 'warn' : 'ok', (PLANS[r.plan] || r.plan) + ' · ' + word, days];
 }
 function drawHome() {
   const st = A.st, claims = A.list.filter(r => r.claim_at);
@@ -112,7 +113,7 @@ function drawHome() {
     ${b ? `<div class="card stack">${Object.keys(PAID).filter(k => b[k]).map(k => `<div class="banner"><span>سعر ال${PAID[k][0]}</span><b class="num">${money(b[k])}</b></div>`).join('')}<div class="banner"><span>التحويل على ${esc(b.method)}</span><b class="num" dir="ltr" style="overflow-wrap:anywhere">${esc(b.account)}</b></div><div class="banner"><span>رمز QR للدفع</span><b>${b.qr ? 'موجود ✓' : 'ماكو'}</b></div></div>`
     : '<div class="note warn">المطاعم ما تعرف السعر ولا وين تحوّل الفلوس. اكتبهم حتى يطلعون بتطبيقهم.</div>'}`;
   $('#main').innerHTML = `${late ? backup : ''}
-    ${claims.length ? `<div class="section-h" style="margin-top:0"><h2>💰 بلّغوا إنهم دفعوا (${claims.length})</h2></div><div class="list" style="margin-bottom:14px">${claims.map(r => `<button class="row" data-r="${r.id}"><span class="dot warning"></span><div class="main"><b>${esc(r.name)}</b><span>يگول دفع ${PAID[r.claim_plan][0]} · ${ago(r.claim_at)}</span></div><span class="btn sm">شوف وفعّل</span></button>`).join('')}</div>` : ''}
+    ${claims.length ? `<div class="section-h" style="margin-top:0"><h2>💰 طلبات تأكيد دفع (${claims.length})</h2></div><div class="list" style="margin-bottom:14px">${claims.map(r => `<button class="row" data-r="${r.id}"><span class="dot warning"></span><div class="main"><b>${esc(r.name)}</b><span>يگول دفع ${PAID[r.claim_plan][0]} · ${ago(r.claim_at)}</span></div><span class="btn sm">راجعه</span></button>`).join('')}</div>` : ''}
     ${cards([['restaurants', 'مطعم مسجّل'], ['expiring_7d', 'ينتهي خلال أسبوع', 'warn'], ['expired', 'منتهي', 'bad'], ['blocked', 'محظور', 'bad']])}
     <div id="rlist" style="margin-top:14px"></div>
     ${A.accounts.length ? `<div class="section-h"><h2>سجلوا وما فتحوا مطعم (${A.accounts.length})</h2></div><div class="list">${A.accounts.map(a => `<div class="row" style="cursor:default"><div class="main"><b dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(a.email)}</b><span>سجّل ${ago(a.created_at)}</span></div>${a.confirmed ? '' : '<span class="pill warn">ما أكد الإيميل</span>'}</div>`).join('')}</div>` : ''}
@@ -187,7 +188,7 @@ function drawList() {
       <div class="chips">${[['all', 'الكل'], ['paid', 'مشتركين'], ['trial', 'تجريبي'], ['soon', 'ينتهي قريباً'], ['expired', 'منتهي'], ['blocked', 'محظور'], ['new', 'جديد'], ['idle', 'بدون نشاط']].map(([k, t]) => `<button class="chip ${filter === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
       <div class="list">${list.length ? list.map(r => { const [c, t] = subState(r); return `<button class="row" data-r="${r.id}"><div class="main"><b>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></b>
         <span>${esc(r.owner_email || '—')}</span><span>${r.last_login_at ? 'آخر دخول ' + ago(r.last_login_at) : 'بعده ما دخل'}</span><span>${r.staff} موظف · ${r.items} مادة · ${r.moves_7d} حركة بالأسبوع · ${r.last_move_at ? 'آخر نشاط ' + ago(r.last_move_at) : 'ماكو نشاط'}</span></div>
-        <div class="end"><span class="pill ${c}">${t}</span>${r.claim_at ? '<span class="pill warn">💰 بلّغ دفع</span>' : ''}${r.push_devices ? '' : '<span class="small muted">🔕 بدون إشعارات</span>'}</div></button>`; }).join('') : '<div class="empty">ماكو مطاعم</div>'}</div></div>`;
+        <div class="end"><span class="pill ${c}">${t}</span>${r.claim_at ? '<span class="pill warn">💰 طلب دفع</span>' : ''}${r.push_devices ? '' : '<span class="small muted">🔕 بدون إشعارات</span>'}</div></button>`; }).join('') : '<div class="empty">ماكو مطاعم</div>'}</div></div>`;
     const qi = $('#aq'); qi.oninput = () => { query = qi.value; const p = qi.selectionStart; draw(); const n = $('#aq'); n.focus(); n.setSelectionRange(p, p); };
     $$('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; draw(); });
     $$('[data-r]').forEach(b => b.onclick = () => openRest(b.dataset.r));
@@ -204,14 +205,19 @@ async function openRest(id) {
     sheet(`<h3>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></h3>
       <div class="banner" style="margin-bottom:10px"><span class="pill ${c}">${t}</span><span class="small muted">ينتهي ${day(r.subscription_ends_at)} · سجّل ${day(r.created_at)}</span></div>
       ${r.is_active ? '' : `<div class="note bad" style="margin-bottom:10px"><b>محظور:</b> لا المدير ولا الموظفين يگدرون يدخلون.${r.block_reason ? '<br>السبب: ' + esc(r.block_reason) : ''}</div>`}
-      ${d.claim ? `<div class="note warn" style="margin-bottom:10px">💰 <b>المدير يگول دفع ${PAID[d.claim.plan][0]}</b> (${ago(d.claim.claimed_at)}). تأكد من الفلوس، وبعدها اضغط "استلمت".</div>` : ''}
+      ${d.claim ? `<div class="card stack" style="margin-bottom:10px;border:2px solid var(--accent)"><b style="font-size:17px">💰 طلب تأكيد دفع ${PAID[d.claim.plan][0]}</b>
+        ${[['المبلغ المطلوب', d.claim.amount ? `<span class="num">${money(d.claim.amount)}</span>` : '—'], ['رقم العملية', d.claim.ref ? `<span class="num" style="overflow-wrap:anywhere">${esc(d.claim.ref)}</span>` : 'ما كتبه'], ['انرسل', `${ago(d.claim.claimed_at)} · ${esc(d.claim.by_name)}`]].map(([k, v]) => `<div class="banner"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}
+        ${d.claim.dup ? `<div class="note bad">⚠️ رقم العملية هذا انقبل من قبل: ${esc(d.claim.dup)}. ممكن وصل قديم.</div>` : ''}
+        ${d.claim.receipt ? `<img class="receipt" id="cl-img" alt="صورة التحويل" src="${esc(d.claim.receipt)}">` : '<p class="small muted" style="margin:0">ما ضاف صورة للتحويل.</p>'}
+        <p class="small muted" style="margin:0">الصورة لحالها ما تكفي. افتح تطبيق الدفع وتأكد إن الفلوس دخلت حسابك.</p>
+        <div class="row2"><button class="btn" id="cl-ok">وصلت، فعّله</button><button class="btn ghost" id="cl-no">ما وصلت</button></div></div>` : ''}
       <div class="grid2" style="margin-bottom:10px">
         <a class="btn ghost sm" href="#/messages/${r.id}">${I.send} رسالة</a>
         ${r.is_active ? '<button class="btn danger sm" id="ban">🔒 حظر المطعم</button>' : '<button class="btn sm" id="unban">🔓 فك الحظر</button>'}
       </div>
-      <div class="card stack" style="margin-bottom:10px"><b>وصلتك فلوس من هذا المطعم؟</b>
+      ${d.claim ? '' : `<div class="card stack" style="margin-bottom:10px"><b>وصلتك فلوس من هذا المطعم؟</b>
         <div class="row2"><button class="btn sm" data-paid="monthly">استلمت شهر</button><button class="btn dark sm" data-paid="yearly">استلمت سنة</button></div>
-        <p class="small muted" style="margin:0">اضغط بس بعد ما تستلم الفلوس. نسألك قبل ما يتفعل.</p></div>
+        <p class="small muted" style="margin:0">اضغط بس بعد ما تستلم الفلوس. نسألك قبل ما يتفعل.</p></div>`}
       <form class="card stack" id="dyf" style="margin-bottom:10px"><label class="f">كم يوم يدخل من اليوم؟<input class="input" id="dy" type="number" inputmode="numeric" min="0" max="3650" required placeholder="مثلاً 15"></label>
         <div class="chips">${[3, 7, 15, 30].map(n => `<button type="button" class="chip" data-dy="${n}">${n} يوم</button>`).join('')}</div>
         <button class="btn dark" id="dygo">حدد الأيام</button><p class="small muted" style="margin:0">بعد ما تخلص الأيام يشوف بياناته بس وما يسجل. حتى تمنعه من الدخول نهائياً احظره.</p></form>
@@ -227,12 +233,20 @@ async function openRest(id) {
       <h3 style="font-size:16px">آخر الإشعارات</h3>
       <div class="list">${d.recent_notifications.map(n => `<div class="row" style="cursor:default"><span class="dot ${n.severity}"></span><div class="main"><b>${esc(n.title)}</b><span style="white-space:pre-line">${esc(n.body)}</span></div><div class="end"><span class="small muted">${ago(n.created_at)}</span><span class="small">${n.pushed ? '📲' : ''}</span></div></div>`).join('') || '<div class="empty">ماكو إشعارات</div>'}</div>`, el => {
       const save = (btn, patch, msg) => busy(btn, async () => { const x = await API.adminSetSub(id, patch); toast(msg(x), 'ok'); await reload(); openRest(id); });
-      const ask = async (patch, msg, ...q) => { if (await confirmBox(...q)) { sheet('<div class="empty">لحظة…</div>'); try { toast(msg(await API.adminSetSub(id, patch)), 'ok'); await reload(); } catch (e) { toast(e.message, 'danger'); } } openRest(id); };
+      const ask = async (patch, msg, ...q) => { if (await confirmBox(...q)) { sheet('<div class="empty">لحظة…</div>'); try { toast(msg(await (typeof patch === 'function' ? patch() : API.adminSetSub(id, patch))), 'ok'); await reload(); } catch (e) { toast(e.message, 'danger'); } } openRest(id); };
       const until = x => day(x.subscription_ends_at);
-      $$('[data-paid]', el).forEach(b => b.onclick = () => {
-        const [word, days] = PAID[b.dataset.paid], end = new Date(Math.max(Date.now(), new Date(r.subscription_ends_at)) + days * 864e5);
-        ask({ plan: b.dataset.paid, add_days: days, is_active: true }, x => `تفعّل لحد ${until(x)} ✓`, `استلمت فلوس ${word} من ${r.name}؟`, 'إي، فعّله', false, `${A.bill?.[b.dataset.paid] ? `السعر ${money(A.bill[b.dataset.paid])}. ` : ''}ينضاف ${days} يوم، ويشتغل لحد ${day(end)}.`);
-      });
+      // دفع: استلام مباشر، أو قبول طلب المدير
+      const paid = (plan, act, price = A.bill?.[plan]) => {
+        const [word, days] = PAID[plan], end = new Date(Math.max(Date.now(), new Date(r.subscription_ends_at)) + days * 864e5);
+        ask(act, x => `تفعّل لحد ${until(x)} ✓`, `استلمت فلوس ${word} من ${r.name}؟`, 'إي، فعّله', false, `${price ? `السعر ${money(price)}. ` : ''}ينضاف ${days} يوم، ويشتغل لحد ${day(end)}.`);
+      };
+      $$('[data-paid]', el).forEach(b => b.onclick = () => paid(b.dataset.paid, { plan: b.dataset.paid, add_days: PAID[b.dataset.paid][1], is_active: true }));
+      if (d.claim) {
+        $('#cl-ok', el).focus({ preventScroll: true }); // حتى يبقى الطلب بأول الشاشة وما تنزل لخانة الأيام
+        $('#cl-ok', el).onclick = () => paid(d.claim.plan, () => API.adminDecidePayment(d.claim.id, true), d.claim.amount);
+        $('#cl-no', el).onclick = () => rejectSheet(r, d.claim);
+        $('#cl-img', el) && ($('#cl-img', el).onclick = e => e.target.classList.toggle('full'));
+      }
       $('#unban', el) && ($('#unban', el).onclick = () => ask({ is_active: true }, () => 'انفك الحظر ✓', `تفك الحظر عن ${r.name}؟`, 'فك الحظر', false, days > 0 ? `باقيله ${days} يوم، ويرجع يشتغل عادي.` : 'أيامه خلصانة، فيشوف بياناته بس. حتى يسجل حددله أيام.'));
       $$('[data-undo]', el).forEach(b => b.onclick = () => {
         const w = d.history[b.dataset.undo].before;
@@ -245,6 +259,14 @@ async function openRest(id) {
       $$('[data-unl]', el).forEach(b => b.onclick = () => busy(b, async () => { await API.adminUnlock(b.dataset.unl); toast('انفك القفل ✓', 'ok'); await reload(); openRest(id); }));
     });
   } catch (e) { closeSheet(); toast(e.message, 'danger'); }
+}
+function rejectSheet(r, claim) {
+  sheet(`<h3>فلوس ${esc(r.name)} ما وصلت؟</h3><p class="muted" style="margin-top:0">الطلب ينرفض ويوصل للمدير السبب، ويگدر يدز طلب جديد. اشتراكه ما يتغير.</p>
+    <form class="stack" id="rjf"><label class="f">السبب <small>(يطلع للمدير)</small><input class="input" id="rj-r" maxlength="200" value="ما لگينا التحويل عدنا"></label>
+      <div class="row2"><button type="button" class="btn ghost" id="rj-no">رجوع</button><button class="btn danger" id="rj-go">ارفض الطلب</button></div></form>`, el => {
+    $('#rj-no', el).onclick = () => openRest(r.id);
+    $('#rjf', el).onsubmit = e => { e.preventDefault(); busy($('#rj-go', el), async () => { await API.adminDecidePayment(claim.id, false, $('#rj-r', el).value); toast('انرفض الطلب ووصل خبر للمدير ✓', 'ok'); await reload(); openRest(r.id); }); };
+  });
 }
 function blockSheet(r) {
   sheet(`<h3>تحظر ${esc(r.name)}؟</h3><p class="muted" style="margin-top:0">المدراء والموظفين ينمنعون من الدخول هسه. البيانات تبقى محفوظة وترجع لما تفك الحظر.</p>

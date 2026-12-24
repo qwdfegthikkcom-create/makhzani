@@ -27,9 +27,19 @@
     for (const u of [it.unit, it.pack_unit]) if (u) { add(u); if (kind(u)?.[1] > 1) add(SMALL[kind(u)[0]]); }
     return out;
   }
+  // نفس الاسم حتى لو اختلفت الهمزة أو التاء المربوطة أو الفراغات
+  const fold = t => String(t || '').trim().replace(/\s+/g, ' ').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  const byName = (items, name) => { const t = String(name || '').trim(), k = fold(t); return k ? items.find(i => i.name === t) || items.find(i => fold(i.name) === k) : undefined; };
+  // السطر يا مادة من المخزن (item_id) يا مكون مكتوب باليد (name وسعره cost اختياري). unpriced: المكتوب باليد بدون سعر
   function calc(r, items, price) {
-    const c = { lines: [], total: 0, missing: [] };
+    const c = { lines: [], total: 0, missing: [], unpriced: [] };
     for (const l of r.lines) {
+      if (!l.item_id && l.name) {
+        const v = l.cost === '' || l.cost == null ? null : +l.cost;
+        c.lines.push(v); c.total += v || 0;
+        if (v === null) c.unpriced.push(l.name);
+        continue;
+      }
       const it = items.find(i => i.id === l.item_id), f = it ? factor(it, l.unit) : null, p = it ? price(it) : 0;
       const v = f === null ? null : (+l.qty || 0) * f * p;
       c.lines.push(v); c.total += v || 0;
@@ -42,32 +52,34 @@
     c.suggest = Math.ceil(c.per * 3 / 250) * 250; // المكونات ثلث السعر، مدوّر لربع ألف
     return c;
   }
-  window.MKCost = { factor, unitsOf, calc };
+  window.MKCost = { factor, unitsOf, calc, byName };
 
   /* ---------- الصفحات ---------- */
   window.MKRecipes = function (ctx) {
-    const { $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName } = ctx;
+    const { $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS } = ctx;
     const costOf = r => calc(r, S.items, itemCost);
-    const state = c => c.missing.length ? ['warn', 'ناقصة'] : !c.sell ? ['', 'بدون سعر بيع'] : c.profit < 0 ? ['bad', 'خسارة'] : [c.pct < 50 ? 'warn' : 'ok', `ربح ${c.pct}%`];
+    const state = c => c.missing.length ? ['warn', 'ناقصة'] : c.unpriced.length ? ['', 'بدون كلفة'] : !c.sell ? ['', 'بدون سعر بيع'] : c.profit < 0 ? ['bad', 'خسارة'] : [c.pct < 50 ? 'warn' : 'ok', `ربح ${c.pct}%`];
     // اللي يحتاج انتباه يطلع أول: الخسارة، بعدها الناقصة، بعدها الأقل ربح
-    const rank = c => c.missing.length ? -2 : !c.sell ? -1 : c.profit < 0 ? -3 : c.pct;
+    const rank = c => c.missing.length ? -2 : c.unpriced.length || !c.sell ? -1 : c.profit < 0 ? -3 : c.pct;
     let q = '', edit = null; // edit: الأكلة المفتوحة، حتى ما تضيع الكتابة إذا انفتح نموذج مادة بالنص
     const draftKey = () => 'mk-rcp-' + rid();
+    const count = n => n === 1 ? 'مكون واحد' : n === 2 ? 'مكونين' : `${n} ${n < 11 ? 'مكونات' : 'مكون'}`;
 
     routes.recipes = async () => {
       edit = null;
       shell('more', '<div class="empty">لحظة…</div>', { back: '#/more', title: 'الوصفات وكلفة الأكل' });
       try {
         const [list] = await Promise.all([API.recipes(rid()), loadItems(true)]);
+        list.forEach(r => r.lines.forEach(l => { l.cost = l.cost_iqd; }));
         const all = list.map(r => ({ r, c: costOf(r) })).sort((a, b) => rank(a.c) - rank(b.c));
         const rows = () => all.filter(({ r }) => r.name.includes(q.trim())).map(({ r, c }) => {
           const [k, t] = state(c);
-          return `<a class="row" href="#/recipe/${r.id}"><div class="main"><b>${esc(r.name)}</b><span>${c.missing.length ? 'ناقص ' + esc(c.missing.join('، ')) : `تكلف <span class="num">${money(c.per)}</span>${c.sell ? ` · تنباع <span class="num">${money(c.sell)}</span>` : ''}`}</span></div>
-            <div class="end">${c.sell && !c.missing.length ? `<b class="num ${c.profit < 0 ? 'diff-neg' : ''}">${money(c.profit)}</b>` : ''}<span class="pill ${k}">${t}</span></div></a>`;
+          return `<a class="row" href="#/recipe/${r.id}"><div class="main"><b>${esc(r.name)}</b><span>${c.missing.length ? 'ناقص ' + esc(c.missing.join('، ')) : `${c.unpriced.length ? count(r.lines.length) : `تكلف <span class="num">${money(c.per)}</span>`}${c.sell ? ` · تنباع <span class="num">${money(c.sell)}</span>` : ''}`}</span></div>
+            <div class="end">${c.sell && !c.missing.length && !c.unpriced.length ? `<b class="num ${c.profit < 0 ? 'diff-neg' : ''}">${money(c.profit)}</b>` : ''}<span class="pill ${k}">${t}</span></div></a>`;
         }).join('') || '<div class="empty">ماكو نتائج</div>';
         const add = canWrite() ? `<a class="btn block" href="#/recipe/new">${store.get(draftKey(), null) ? 'كمّل الأكلة اللي ما حفظتها' : '+ أكلة جديدة'}</a>` : '';
         $('#main').innerHTML = !all.length
-          ? `<div class="stack"><div class="card empty">اكتب مكونات الأكلة وسعر بيعها، والتطبيق يحسبلك شكد تكلفك وشكد تربح منها.</div>${S.items.some(i => !i.archived) ? add : '<a class="btn block" href="#/items">ضيف مواد مخزنك أول</a>'}</div>`
+          ? `<div class="stack"><div class="card empty">اكتب أكلتك ومكوناتها بإيدك، والتطبيق يحسبلك شكد تكلفك وشكد تربح منها.</div>${add}</div>`
           : `<div class="stack">${add ? `<div class="row2">${add}<a class="btn ghost" href="#/sale">سجّل بيع</a></div>` : ''}
             ${all.length > 8 ? `<div class="search">${I.search}<input class="input" id="rq" placeholder="دوّر على أكلة…" value="${esc(q)}" autocomplete="off"></div>` : ''}
             <div class="list" id="rl">${rows()}</div>
@@ -75,10 +87,10 @@
             <p class="small muted" style="margin:0">الربح هنا بعد كلفة المكونات بس، بدون الإيجار والرواتب والغاز. إذا تغير سعر مادة، الكلفة تتحدث لحالها.</p></div>`;
         if ($('#rq')) $('#rq').oninput = e => { q = e.target.value; $('#rl').innerHTML = rows(); }; else q = '';
         $('#rx') && ($('#rx').onclick = () => saveFile(fileName('كلفة الأكل'), window.MKExport.xlsx([
-          { name: 'الأكلات', rows: [['الأكلة', 'كلفة الصحن (د.ع)', 'سعر البيع (د.ع)', 'الربح (د.ع)', 'نسبة الربح %', 'ملاحظة'],
-            ...all.map(({ r, c }) => [r.name, Math.round(c.per), c.sell || null, c.sell ? Math.round(c.profit) : null, c.pct, c.missing.length ? 'ناقص ' + c.missing.join('، ') : null])] },
+          { name: 'الأكلات', rows: [['الأكلة', 'كلفة الصحن (د.ع)', 'سعر البيع (د.ع)', 'الربح (د.ع)', 'نسبة الربح %', 'ملاحظة', 'طريقة التحضير'],
+            ...all.map(({ r, c }) => { const no = c.unpriced.length > 0; return [r.name, no ? null : Math.round(c.per), c.sell || null, c.sell && !no ? Math.round(c.profit) : null, no ? null : c.pct, c.missing.length || no ? 'ناقص ' + [...c.missing, ...c.unpriced.map(n => 'سعر ' + n)].join('، ') : null, r.note]; })] },
           { name: 'المكونات', rows: [['الأكلة', 'تكفي كم صحن', 'المكون', 'الكمية', 'الوحدة', 'الكلفة (د.ع)'],
-            ...all.flatMap(({ r, c }) => r.lines.map((l, i) => [r.name, +r.portions, S.items.find(x => x.id === l.item_id)?.name, +l.qty, l.unit, c.lines[i] === null ? null : Math.round(c.lines[i])]))] }])));
+            ...all.flatMap(({ r, c }) => r.lines.map((l, i) => [r.name, +r.portions, l.name || S.items.find(x => x.id === l.item_id)?.name, l.qty === null ? null : +l.qty, l.unit, c.lines[i] === null ? null : Math.round(c.lines[i])]))] }])));
       } catch (e) { failBox(e); }
     };
 
@@ -92,41 +104,80 @@
         const [got] = await Promise.all([isNew || mine.d ? null : API.recipes(rid(), id), loadItems(true)]);
         if (location.hash !== '#/recipe/' + id) return; // المستخدم طلع قبل ما تكمل
         if (got && !got.length) { $('#main').innerHTML = '<div class="empty">الأكلة غير موجودة</div>'; return; }
-        const d = mine.d = mine.d || (isNew ? store.get(draftKey(), null) || { id: uuid(), name: '', sell_price: '', portions: 1, lines: [] }
-          : { id, name: got[0].name, sell_price: +got[0].sell_price || '', portions: +got[0].portions, lines: got[0].lines.map(l => ({ item_id: l.item_id, qty: +l.qty, unit: l.unit })) });
+        const saved = isNew && store.get(draftKey(), null);
+        const d = mine.d = mine.d || (isNew ? { id: uuid(), name: '', sell_price: '', portions: 1, note: '', ...saved, lines: (saved?.lines || []).map(l => ({ name: '', cost: '', ...l })) }
+          : { id, name: got[0].name, sell_price: +got[0].sell_price || '', portions: +got[0].portions, note: got[0].note || '',
+            lines: got[0].lines.map(l => ({ item_id: l.item_id || '', name: l.name || '', qty: l.qty === null ? '' : +l.qty, unit: l.unit || '', cost: l.cost_iqd === null ? '' : +l.cost_iqd })) });
         const items = S.items.filter(i => !i.archived || d.lines.some(l => l.item_id === i.id));
         const itemOf = l => items.find(i => i.id === l.item_id);
         d.lines = d.lines.filter(l => !l.item_id || itemOf(l));
-        const pick = (l, it) => { l.item_id = it?.id || ''; l.qty = ''; l.unit = it ? unitsOf(it).pop() : ''; };
-        const blank = () => { const l = { item_id: '', qty: '', unit: '' }; d.lines.push(l); return l; };
-        // المادة اللي انضافت هسه من "+ مادة جديدة" تدخل بالوصفة مباشرة
-        const fresh = mine.known ? items.filter(i => !mine.known.includes(i.id)) : []; mine.known = null;
-        if (fresh.length === 1) pick(d.lines.find(l => !l.item_id) || blank(), fresh[0]);
+        // الاسم ينكتب باليد. إذا نفسه مادة بالمخزن السطر ينربط بيها، فتنحسب كلفته من سعرها وتنقص ويه البيع
+        const link = (l, it) => { l.item_id = it.id; l.name = ''; l.cost = ''; if (!l.unit || factor(it, l.unit) === null) l.unit = unitsOf(it).pop(); };
+        const unlink = (l, name) => { l.item_id = ''; l.name = name; };
+        const blank = () => { const l = { item_id: '', name: '', qty: '', unit: '', cost: '' }; d.lines.push(l); return l; };
+        // المادة اللي انضافت هسه من "ضيفه لمخزنك" تنربط بسطرها
+        const back = mine.adding && items.find(i => !mine.adding.ids.includes(i.id));
+        if (back && d.lines[mine.adding.at]) link(d.lines[mine.adding.at], back);
+        mine.adding = null;
         if (!d.lines.length) blank();
 
         const totals = () => {
           if (isNew) store.set(draftKey(), d);
           const c = costOf(d);
           c.lines.forEach((v, i) => { const e = $(`[data-lc="${i}"]`); if (e) e.textContent = v === null ? '—' : money(v); });
-          const gain = !c.sell ? 'اكتب سعر البيع حتى يطلع الربح' : c.profit < 0 ? `تخسر <span class="num">${money(-c.profit)}</span> بكل صحن` : `تربح <span class="num">${money(c.profit)}</span> (${c.pct}%)`;
+          const need = c.unpriced.length ? 'اكتب سعر ' + esc(c.unpriced.slice(0, 3).join('، ')) + (c.unpriced.length > 3 ? ' وغيرها' : '') + ' حتى يطلع الربح' : '';
+          const gain = need || (!c.sell ? 'اكتب سعر البيع حتى يطلع الربح' : c.profit < 0 ? `تخسر <span class="num">${money(-c.profit)}</span> بكل صحن` : `تربح <span class="num">${money(c.profit)}</span> (${c.pct}%)`);
           $('#r-top').innerHTML = `<span class="lbl">الصحن الواحد يكلفك</span><span class="big"><span class="num">${money(c.per)}</span></span><span class="lbl">${c.missing.length ? 'الحساب ناقص: ' + esc(c.missing.join('، ')) : gain}</span>
-            ${c.per > 0 && !c.missing.length ? `<span class="lbl">سعر مقترح <span class="num">${money(c.suggest)}</span> (المكونات ثلث السعر)</span>` : ''}`;
-          $('#r-end').innerHTML = `<span>يكلفك <b class="num">${money(c.per)}</b></span><span class="${c.profit < 0 ? 'diff-neg' : ''}">${gain}</span>`;
+            ${c.per > 0 && !c.missing.length && !need ? `<span class="lbl">سعر مقترح <span class="num">${money(c.suggest)}</span> (المكونات ثلث السعر)</span>` : ''}`;
+          $('#r-end').innerHTML = `<span>يكلفك <b class="num">${money(c.per)}</b></span><span class="${c.profit < 0 && !need ? 'diff-neg' : ''}">${gain}</span>`;
         };
         const hint = (l, it, i) => {
           if (ro) return '';
+          if (!it) {
+            const same = byName(items, l.name);
+            return !l.name ? '' : same ? `<button type="button" class="btn ghost sm" data-link="${i}">${esc(same.name)} موجود بمخزنك. اربطه حتى ينقص ويه البيع</button>`
+              : `<button type="button" class="linkish small" data-new="${i}">مو بمخزنك، فما ينقص ويه البيع. <b>ضيفه للمخزن</b></button>`;
+          }
           const bad = factor(it, l.unit) === null ? `<div class="note bad">"${esc(l.unit)}" ما تنحسب من سعر ال${esc(it.unit)}. اختار وحدة ثانية.</div>` : '';
           const pack = kind(it.unit) || PIECE.includes(norm(it.unit)) ? '' : `<button type="button" class="btn ghost sm" data-pack="${i}">${it.pack_qty ? `1 ${esc(it.unit)} = ${fmt(it.pack_qty)} ${esc(it.pack_unit)} · تعديل` : `كم قطعة أو غرام بال${esc(it.unit)}؟`}</button>`;
           return bad + (itemCost(it) > 0 ? '' : `<button type="button" class="btn ghost sm" data-price="${i}">سعر ${esc(it.name)} مو مكتوب. اكتبه</button>`) + pack;
         };
+        const unitCell = (l, it, i) => {
+          if (!it) return `<input class="input" data-unit="${i}" list="r-us" maxlength="15" placeholder="الوحدة" autocomplete="off" enterkeyhint="next" value="${esc(l.unit)}" aria-label="الوحدة">`;
+          const units = unitsOf(it); if (!units.includes(l.unit)) units.push(l.unit);
+          return `<select class="input" data-unit="${i}" aria-label="وحدة ${esc(it.name)}">${units.map(u => `<option ${u === l.unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>`;
+        };
+        const costCell = (l, it, i) => it ? `<b class="num" data-lc="${i}"></b>` : `<input class="input num" data-cost="${i}" type="number" inputmode="numeric" min="0" step="any" placeholder="سعرها" enterkeyhint="next" value="${esc(l.cost)}" aria-label="سعر الكمية بالدينار">`;
         const line = (l, i) => {
-          const it = itemOf(l), units = it ? unitsOf(it) : [];
-          if (it && !units.includes(l.unit)) units.push(l.unit);
-          return `<div class="card stack inv-line">
-            <div class="rc-item"><select class="input" data-item="${i}" aria-label="المكون"><option value="">اختار المكون…</option>${items.map(x => `<option value="${x.id}" ${x === it ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+          const it = itemOf(l);
+          return `<div class="card stack inv-line" data-ln="${i}">
+            <div class="rc-item"><input class="input" data-name="${i}" list="r-ns" maxlength="60" placeholder="اسم المكون" autocomplete="off" enterkeyhint="next" value="${esc(it ? it.name : l.name)}" aria-label="اسم المكون">
               ${ro ? '' : `<button type="button" class="icon-btn" data-del="${i}" aria-label="حذف المكون">${I.trash}</button>`}</div>
-            ${it ? `<div class="rc-qty"><input class="input num" type="number" inputmode="decimal" min="0" step="any" placeholder="الكمية" data-qty="${i}" value="${esc(l.qty)}" aria-label="كمية ${esc(it.name)}">
-              <select class="input" data-unit="${i}" aria-label="وحدة ${esc(it.name)}">${units.map(u => `<option ${u === l.unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select><b class="num" data-lc="${i}"></b></div>${hint(l, it, i)}` : ''}</div>`;
+            <div class="rc-qty"><input class="input num" type="number" inputmode="decimal" min="0" step="any" placeholder="الكمية" enterkeyhint="next" data-qty="${i}" value="${esc(l.qty)}" aria-label="الكمية">
+              <span data-uc="${i}">${unitCell(l, it, i)}</span><span class="cost" data-cc="${i}">${costCell(l, it, i)}</span></div><div class="stack" data-hc="${i}">${hint(l, it, i)}</div></div>`;
+        };
+        // يبدل خانات السطر اللي تعتمد على نوعه بس، حتى ما تنزل لوحة الكتابة والمستخدم يكتب
+        const cells = i => {
+          const l = d.lines[i], it = itemOf(l);
+          $(`[data-uc="${i}"]`).innerHTML = unitCell(l, it, i); $(`[data-cc="${i}"]`).innerHTML = costCell(l, it, i); hints(i); bindCells(i);
+        };
+        const hints = i => { $(`[data-hc="${i}"]`).innerHTML = hint(d.lines[i], itemOf(d.lines[i]), i); bindHints(i); };
+        const bindCells = i => {
+          const l = d.lines[i], u = $(`[data-unit="${i}"]`), c = $(`[data-cost="${i}"]`);
+          if (u.tagName === 'SELECT') u.onchange = () => { l.unit = u.value; hints(i); totals(); }; else u.oninput = () => { l.unit = u.value; totals(); };
+          if (c) c.oninput = () => { l.cost = c.value; totals(); };
+        };
+        const bindHints = i => {
+          const l = d.lines[i], on = (k, fn) => { const b = $(`[data-${k}="${i}"]`); if (b) b.onclick = fn; };
+          on('link', () => { link(l, byName(items, l.name)); draw(); });
+          on('new', () => { mine.adding = { ids: S.items.map(x => x.id), at: i }; itemForm({ name: l.name.trim(), unit: l.unit || undefined }); });
+          on('price', () => itemForm(itemOf(l)));
+          on('pack', () => packForm(itemOf(l), saved => {
+            const it = itemOf(l), first = !it.pack_qty;
+            Object.assign(it, saved);
+            if (first || factor(it, l.unit) === null) l.unit = unitsOf(it).pop();
+            draw();
+          }));
         };
         const draw = () => {
           $('#main').innerHTML = `<form id="rf" novalidate><fieldset class="stack plain" ${ro ? 'disabled' : ''}>
@@ -135,26 +186,38 @@
             <div class="row2"><label class="f">سعر البيع بالدينار<input class="input num" id="r-s" type="number" inputmode="numeric" min="0" step="any" value="${esc(d.sell_price)}"></label>
               <label class="f">المقادير تكفي كم صحن؟<input class="input num" id="r-p" type="number" inputmode="decimal" min="0" step="any" value="${esc(d.portions)}"></label></div>
             <div class="section-h" style="margin:8px 0 0"><h2>المكونات</h2></div>
+            ${ro ? '' : '<p class="small muted" style="margin:-6px 0 0">اكتب اسم كل مكون بإيدك. إذا نفسه موجود بمخزنك ينربط وياه، فتنحسب كلفته وتنقص كميته لما تبيع.</p>'}
+            <datalist id="r-ns">${items.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist><datalist id="r-us">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist>
             ${d.lines.map(line).join('')}
-            ${ro ? '' : '<div class="row2"><button type="button" class="btn ghost" id="r-add">+ مكون ثاني</button><button type="button" class="btn ghost" id="r-ni">+ مادة جديدة</button></div>'}
+            ${ro ? '' : '<button type="button" class="btn ghost block" id="r-add">+ مكون ثاني</button>'}
+            <label class="f">طريقة التحضير <small>(اختياري)</small><textarea class="input" id="r-note" rows="4" maxlength="2000">${esc(d.note)}</textarea></label>
             <div class="card banner" id="r-end"></div><div id="r-e"></div>
             ${ro ? '' : `<button class="btn block" id="r-go">حفظ</button><button type="button" class="btn ghost block" id="r-del">${isNew ? 'مسح اللي كتبته' : 'حذف الأكلة'}</button>`}</fieldset></form>`;
           totals();
           if (ro) return;
-          for (const [sel, k] of [['#r-n', 'name'], ['#r-s', 'sell_price'], ['#r-p', 'portions']]) $(sel).oninput = e => { d[k] = e.target.value; totals(); };
+          for (const [sel, k] of [['#r-n', 'name'], ['#r-s', 'sell_price'], ['#r-p', 'portions'], ['#r-note', 'note']]) $(sel).oninput = e => { d[k] = e.target.value; totals(); };
           $$('[data-qty]').forEach(e => e.oninput = () => { d.lines[+e.dataset.qty].qty = e.value; totals(); });
-          $$('[data-unit]').forEach(e => e.onchange = () => { d.lines[+e.dataset.unit].unit = e.value; draw(); });
-          $$('[data-item]').forEach(e => e.onchange = () => { pick(d.lines[+e.dataset.item], items.find(i => i.id === e.value)); draw(); $(`[data-qty="${e.dataset.item}"]`)?.focus(); });
+          $$('[data-name]').forEach(e => {
+            const i = +e.dataset.name, l = d.lines[i];
+            e.oninput = () => {
+              const was = l.item_id, it = byName(items, e.value);
+              if (it) { if (was !== it.id) link(l, it); } else unlink(l, e.value.trim());
+              if (was !== l.item_id) cells(i); else if (!it) hints(i);
+              totals();
+            };
+            e.onchange = () => { const it = itemOf(l); if (it) e.value = it.name; };
+          });
+          d.lines.forEach((_, i) => { bindCells(i); bindHints(i); });
+          // زر "التالي" بالكيبورد ينقل للخانة الجاية، وما يحفظ الأكلة وهي ناقصة
+          $('#rf').onkeydown = e => {
+            const here = e.target.closest('.inv-line');
+            if (e.key !== 'Enter' || !here || e.target.tagName === 'BUTTON') return;
+            e.preventDefault();
+            const all = $$('.inv-line input, .inv-line select'), next = all[all.indexOf(e.target) + 1];
+            if (next) next.focus(); else $('#r-add').click();
+          };
           $$('[data-del]').forEach(b => b.onclick = () => { d.lines.splice(+b.dataset.del, 1); if (!d.lines.length) blank(); draw(); });
-          $$('[data-price]').forEach(b => b.onclick = () => itemForm(itemOf(d.lines[+b.dataset.price])));
-          $$('[data-pack]').forEach(b => b.onclick = () => packForm(itemOf(d.lines[+b.dataset.pack]), saved => {
-            const l = d.lines[+b.dataset.pack], it = itemOf(l), first = !it.pack_qty;
-            Object.assign(it, saved);
-            if (first || factor(it, l.unit) === null) l.unit = unitsOf(it).pop();
-            draw();
-          }));
-          $('#r-add').onclick = () => { blank(); draw(); };
-          $('#r-ni').onclick = () => { mine.known = S.items.map(i => i.id); itemForm(); };
+          $('#r-add').onclick = () => { blank(); draw(); $(`[data-name="${d.lines.length - 1}"]`).focus(); };
           $('#r-del').onclick = async () => {
             if (!await confirmBox(isNew ? 'تمسح كل اللي كتبته بهاي الأكلة؟' : `تحذف ${d.name}؟`, isNew ? 'مسح' : 'حذف', true)) return;
             busy(null, async () => { if (isNew) store.del(draftKey()); else await API.deleteRecipe(rid(), id); toast(isNew ? 'انمسحت ✓' : 'انحذفت ✓', 'ok'); go('#/recipes'); });
@@ -162,19 +225,25 @@
           $('#rf').onsubmit = e => {
             e.preventDefault();
             const err = m => { $('#r-e').innerHTML = `<div class="err">${esc(m)}</div>`; $('#r-e').scrollIntoView({ block: 'center' }); };
-            const lines = d.lines.filter(l => l.item_id || l.qty);
+            const lines = d.lines.filter(l => l.item_id || l.name || l.qty || l.cost);
             if (d.name.trim().length < 2) return err('اكتب اسم الأكلة');
             if (!(+d.sell_price >= 0)) return err('سعر البيع غير صحيح');
             if (!(+d.portions > 0)) return err('اكتب المقادير تكفي كم صحن');
             if (!lines.length) return err('ضيف مكون واحد على الأقل');
             for (const l of lines) {
               const it = itemOf(l);
-              if (!it) return err('اختار المكون بكل سطر');
+              if (!it) {
+                if (!l.name) return err('اكتب اسم المكون بكل سطر');
+                if (l.qty !== '' && !(+l.qty > 0)) return err('كمية ' + l.name + ' غير صحيحة');
+                if (l.cost !== '' && !(+l.cost >= 0)) return err('سعر ' + l.name + ' غير صحيح');
+                continue;
+              }
               if (!(+l.qty > 0)) return err('اكتب كمية ' + it.name);
               if (factor(it, l.unit) === null) return err('اختار وحدة ثانية لـ' + it.name);
             }
             busy($('#r-go'), async () => {
-              await API.saveRecipe(rid(), { id: d.id, name: d.name.trim(), sell_price: +d.sell_price || 0, portions: +d.portions, lines: lines.map(l => ({ item_id: l.item_id, qty: +l.qty, unit: l.unit })) });
+              await API.saveRecipe(rid(), { id: d.id, name: d.name.trim(), sell_price: +d.sell_price || 0, portions: +d.portions, note: d.note.trim(),
+                lines: lines.map(l => l.item_id ? { item_id: l.item_id, qty: +l.qty, unit: l.unit } : { name: l.name, qty: l.qty === '' ? null : +l.qty, unit: l.unit.trim() || null, cost: l.cost === '' ? null : +l.cost }) });
               if (isNew) store.del(draftKey());
               toast('انحفظت الأكلة ✓', 'ok'); go('#/recipes');
             });
