@@ -1,0 +1,337 @@
+/* مخزني — لوحة الإدارة: تطبيق لحاله لصاحب المنصة، بجلسة دخول منفصلة عن تطبيق المطاعم.
+   الصلاحية يفحصها السيرفر بكل طلب (private.is_platform_admin)، وهذا الملف واجهة بس. */
+(function () {
+'use strict';
+const { $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, swReady, makePush } = window.UI;
+const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
+const PAID = { monthly: ['شهر', 30], yearly: ['سنة', 365] };
+const day = d => new Date(d).toLocaleDateString('en-GB');
+const subText = s => `${s.is_active ? '' : '🔒 محظور · '}${PLANS[s.plan] || s.plan} لحد ${day(s.subscription_ends_at)}`;
+let on = false, email = '', unread = 0, run = 0, loadedAt = 0; // on: داخل كإدارة
+let A = { st: null, list: [], probs: [], errs: [], accounts: [], bill: null }, query = '', filter = 'all';
+const push = makePush({
+  flag: () => 'mk-panel-push', save: s => API.savePush(null, s), onChange: () => render(),
+  text: { app: 'إدارة مخزني', why: 'حتى يوصلك كل مطعم جديد وكل بلاغ دفع حتى لو اللوحة مسدودة', test: 'هيج راح توصلك تنبيهات المطاعم ✓', done: 'تمام! تنبيهات المطاعم راح توصل لهذا الموبايل' },
+});
+
+/* ================= الدخول ================= */
+function login(err = '') {
+  on = false; closeSheet();
+  $('#app').innerHTML = `<div class="auth">
+    <div class="brandline"><img src="icons/icon-192.png" width="48" height="48" alt=""><b>إدارة مخزني</b></div>
+    <h1>دخول الإدارة</h1><p class="lead">هاي لوحة صاحب المنصة بس. المطاعم يدخلون من موقع مخزني.</p>
+    <form class="stack" id="lf"><label class="f">الإيميل<input class="input" id="l-e" type="email" required autocomplete="username" dir="ltr" value="${esc(email)}"></label>
+      <label class="f">كلمة السر<input class="input" id="l-p" type="password" required autocomplete="current-password" dir="ltr"></label>
+      ${err ? `<div class="err">${esc(err)}</div>` : ''}<button class="btn block" id="l-go">دخول</button>
+      <a class="small muted center" href="../#/login">نسيت كلمة السر؟ غيّرها من موقع مخزني</a></form></div>`;
+  $('#lf').onsubmit = e => {
+    e.preventDefault(); email = $('#l-e').value.trim();
+    busy($('#l-go'), async () => { await API.signIn(email, $('#l-p').value); await start(); });
+  };
+}
+async function start() {
+  let s;
+  try {
+    s = await API.session();
+    if (!s) return login();
+    if (!await API.amIAdmin()) { await API.signOut(); return login('هذا الحساب مو حساب الإدارة.'); }
+  } catch (e) {
+    $('#app').innerHTML = `<div class="auth"><div class="err">${esc(e.message)}</div><button class="btn block" style="margin-top:12px" id="re">جرّب مرة ثانية</button></div>`;
+    $('#re').onclick = () => busy($('#re'), start); return;
+  }
+  on = true; email = s.user.email || '';
+  API.listenAdmin(onAlert); refreshUnread(); push.sync(); render();
+}
+async function logout() {
+  on = false; await push.off(); store.del('mk-ai-chat'); API.unlisten(); await API.signOut(); login();
+}
+function account() {
+  sheet(`<h3>حساب الإدارة</h3><div class="stack"><div class="card"><b dir="ltr" style="display:block;text-align:right;overflow-wrap:anywhere">${esc(email)}</b></div>
+    ${push.banner(true)}${installCard('لوحة الإدارة')}<button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button></div>`, el => { push.bind(); $('#out', el).onclick = () => busy($('#out', el), logout); });
+}
+
+/* ================= الهيكل والتنقل ================= */
+const TABS = [['list', 'المطاعم', I.box], ['messages', 'الرسائل', I.send], ['alerts', 'التنبيهات', I.bell], ['problems', 'المشاكل', I.warn], ['ai', 'المساعد', I.chat]];
+const tabNow = () => { const t = location.hash.split('/')[1]; return TABS.some(x => x[0] === t) ? t : 'list'; };
+function go(h) { if (location.hash === h) render(); else location.hash = h; }
+function shell(tab) {
+  $('#app').innerHTML = `<div class="shell">
+    <header class="topbar"><img src="icons/icon-192.png" width="40" height="40" alt=""><div class="title"><b>إدارة مخزني</b><span>${TABS.find(t => t[0] === tab)[1]}</span></div>
+      <button class="icon-btn" id="acc" aria-label="حسابي">${I.user}</button></header>
+    <main id="main"><div class="empty">لحظة…</div></main></div>
+  <nav class="nav">${TABS.map(([k, t, ic]) => `<a href="#/${k}" class="${k === tab ? 'on' : ''}">${ic}<span>${t}</span>${k === 'alerts' ? `<span class="badge ${unread ? '' : 'hide'}" data-unread>${unread}</span>` : ''}</a>`).join('')}</nav>`;
+  $('#acc').onclick = account;
+  window.scrollTo(0, 0);
+}
+async function load() {
+  const [st, list, probs, errs, accounts, bill] = await Promise.all([API.adminStats(), API.adminRestaurants(), API.adminProblems(), API.adminErrors(), API.adminAccounts(), API.billing()]);
+  // المحظور إنت حظرته، فمو مشكلة تحتاج انتباه
+  const blocked = new Set(list.filter(r => !r.is_active).map(r => r.id));
+  A = { st, list, probs: probs.filter(p => !blocked.has(p.restaurant_id)), errs, accounts, bill }; loadedAt = Date.now();
+}
+// بعد أي تغيير: الصفحة اللي ورا النافذة تتحدث وياها
+async function reload() { await load(); ({ list: drawHome, problems: drawProblems })[tabNow()]?.(); }
+async function render() {
+  if (!on) return;
+  closeSheet();
+  const tab = tabNow(), arg = location.hash.split('/')[2], me = ++run;
+  shell(tab);
+  try {
+    const [extra] = await Promise.all([tab === 'alerts' ? API.adminAlerts() : tab === 'messages' ? API.adminMessages() : null, ['alerts', 'ai'].includes(tab) ? null : load()]);
+    if (me !== run || !on) return; // انتقل لصفحة ثانية قبل ما توصل البيانات
+    ({ list: drawHome, messages: drawMessages, alerts: drawAlerts, problems: drawProblems, ai: drawAI })[tab](extra, arg);
+  } catch (e) {
+    if (me !== run || !on) return;
+    $('#main').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost block" style="margin-top:10px" id="retry">إعادة المحاولة</button>`; $('#retry').onclick = render;
+  }
+}
+async function refreshUnread() {
+  try { unread = await API.adminUnread(); } catch { /* ignore */ }
+  $$('[data-unread]').forEach(b => { b.textContent = unread > 99 ? '99+' : unread; b.classList.toggle('hide', !unread); });
+}
+// نحدّث الصفحة لحالها بس إذا ما راح نقطع شغله
+const idle = () => on && ['list', 'alerts'].includes(tabNow()) && !$('.backdrop') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+function onAlert(n) {
+  refreshUnread(); toast(n.body, n.severity === 'danger' ? 'danger' : 'ok', n.title); beep(n.severity);
+  if (idle()) render();
+}
+
+/* ================= المطاعم ================= */
+function subState(r) {
+  const days = Math.ceil((new Date(r.subscription_ends_at) - new Date()) / 864e5);
+  if (!r.is_active) return ['bad', '🔒 محظور', days];
+  if (days <= 0) return ['bad', 'منتهي', days];
+  if (r.plan === 'trial') return [days <= 7 ? 'warn' : '', 'تجريبي · ' + days + ' يوم', days];
+  return [days <= 7 ? 'warn' : 'ok', (PLANS[r.plan] || r.plan) + ' · ' + days + ' يوم', days];
+}
+function drawHome() {
+  const st = A.st, claims = A.list.filter(r => r.claim_at);
+  const cards = list => `<div class="grid2 grid4">${list.map(([k, t, c]) => `<div class="card stat ${c || ''}"><b class="num">${fmt(st[k])}</b><span>${t}</span></div>`).join('')}</div>`;
+  const backup = backupBar(st.last_backup), late = !backupOk(st.last_backup);
+  const b = A.bill, bill = `<div class="section-h"><h2>السعر وطريقة الدفع</h2><button class="btn ghost sm" id="bill">${b ? 'تغيير' : 'اكتبهم'}</button></div>
+    ${b ? `<div class="card stack">${Object.keys(PAID).filter(k => b[k]).map(k => `<div class="banner"><span>سعر ال${PAID[k][0]}</span><b class="num">${money(b[k])}</b></div>`).join('')}<div class="banner"><span>التحويل على ${esc(b.method)}</span><b class="num" dir="ltr" style="overflow-wrap:anywhere">${esc(b.account)}</b></div></div>`
+    : '<div class="note warn">المطاعم ما تعرف السعر ولا وين تحوّل الفلوس. اكتبهم حتى يطلعون بتطبيقهم.</div>'}`;
+  $('#main').innerHTML = `${late ? backup : ''}
+    ${claims.length ? `<div class="section-h" style="margin-top:0"><h2>💰 بلّغوا إنهم دفعوا (${claims.length})</h2></div><div class="list" style="margin-bottom:14px">${claims.map(r => `<button class="row" data-r="${r.id}"><span class="dot warning"></span><div class="main"><b>${esc(r.name)}</b><span>يگول دفع ${PAID[r.claim_plan][0]} · ${ago(r.claim_at)}</span></div><span class="btn sm">شوف وفعّل</span></button>`).join('')}</div>` : ''}
+    ${cards([['restaurants', 'مطعم مسجّل'], ['expiring_7d', 'ينتهي خلال أسبوع', 'warn'], ['expired', 'منتهي', 'bad'], ['blocked', 'محظور', 'bad']])}
+    <div id="rlist" style="margin-top:14px"></div>
+    ${A.accounts.length ? `<div class="section-h"><h2>سجلوا وما فتحوا مطعم (${A.accounts.length})</h2></div><div class="list">${A.accounts.map(a => `<div class="row" style="cursor:default"><div class="main"><b dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(a.email)}</b><span>سجّل ${ago(a.created_at)}</span></div>${a.confirmed ? '' : '<span class="pill warn">ما أكد الإيميل</span>'}</div>`).join('')}</div>` : ''}
+    ${bill}
+    <div class="section-h"><h2>أرقام المنصة</h2></div>
+    ${cards([['active_paid', 'مشترك يدفع', 'ok'], ['trial', 'بالتجربة'], ['new_30d', 'جديد هذا الشهر'], ['moves_today', 'حركة اليوم']])}
+    <p class="small muted" style="margin:8px 0 14px">حجم قاعدة البيانات: <span class="num">${st.db_size_mb} MB</span> · أجهزة الإشعارات: <span class="num">${st.push_devices}</span> · المدراء: <span class="num">${st.managers}</span> · الموظفين: <span class="num">${st.staff}</span></p>
+    ${late ? '' : backup}`;
+  $('#bk-go').onclick = () => busy($('#bk-go'), async () => { await API.adminBackupNow(); toast('النسخة بالطريق لإيميلك', 'ok'); });
+  $('#bill').onclick = () => billSheet(b);
+  drawList();
+}
+// الأرقام العربية والفواصل تنقبل، لأن كيبورد الموبايل يكتبها
+const latin = s => s.replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15);
+const price = s => +latin(s).replace(/[^0-9]/g, '') || null;
+function billSheet(b) {
+  sheet(`<h3>السعر وطريقة الدفع</h3><p class="muted" style="margin-top:-4px">يطلعون لكل مدير مطعم مسجل من يضغط "السعر وطريقة الدفع".</p>
+    <form class="stack" id="blf"><div class="row2"><label class="f">سعر الشهر (د.ع)<input class="input num" id="bl-m" inputmode="numeric" maxlength="15" placeholder="100000" value="${b?.monthly ? fmt(b.monthly) : ''}"></label>
+      <label class="f">سعر السنة (د.ع)<input class="input num" id="bl-y" inputmode="numeric" maxlength="15" placeholder="فارغ إذا ماكو" value="${b?.yearly ? fmt(b.yearly) : ''}"></label></div>
+      <label class="f">طريقة الدفع<input class="input" id="bl-w" required minlength="2" maxlength="40" placeholder="كي كارد" value="${esc(b?.method || '')}"></label>
+      <label class="f">رقم التحويل<input class="input num" id="bl-a" dir="ltr" required maxlength="40" autocomplete="off" value="${esc(b?.account || '')}"></label>
+      <button class="btn block">حفظ</button></form>`, el => {
+    $('#blf', el).onsubmit = async e => {
+      e.preventDefault();
+      const v = { monthly: price($('#bl-m', el).value), yearly: price($('#bl-y', el).value), method: $('#bl-w', el).value.trim(), account: latin($('#bl-a', el).value).trim() };
+      const prices = Object.keys(PAID).filter(k => v[k]).map(k => `ال${PAID[k][0]} ${money(v[k])}`).join('، ');
+      if (!await confirmBox(`المطاعم يحوّلون على ${v.account}؟`, 'إي، صحيح', false, `${v.method} · ${prices || 'بدون سعر'}. تأكد من الرقم زين، لأن الفلوس تروحله.`)) return billSheet(v);
+      try { await API.adminSetBilling(v); toast('انحفظ ✓', 'ok'); await reload(); } catch (x) { toast(x.message, 'danger'); billSheet(v); }
+    };
+  });
+}
+function drawList() {
+  const draw = () => {
+    const q = query.trim().toLowerCase();
+    const now = Date.now();
+    const list = A.list.filter(r => {
+      const [, , days] = subState(r);
+      if (filter === 'trial' && !(r.plan === 'trial' && days > 0 && r.is_active)) return false;
+      if (filter === 'paid' && !(r.plan !== 'trial' && days > 0 && r.is_active)) return false;
+      if (filter === 'expired' && !(days <= 0 && r.is_active)) return false;
+      if (filter === 'blocked' && r.is_active) return false;
+      if (filter === 'new' && now - new Date(r.created_at) > 7 * 864e5) return false;
+      if (filter === 'soon' && !(days > 0 && days <= 7)) return false;
+      if (filter === 'idle' && !(!r.last_move_at || now - new Date(r.last_move_at) > 7 * 864e5)) return false;
+      return !q || r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q) || (r.owner_email || '').toLowerCase().includes(q);
+    });
+    $('#rlist').innerHTML = `<div class="stack">
+      <div class="search">${I.search}<input class="input" id="aq" placeholder="دوّر بالاسم أو الكود أو الإيميل" value="${esc(query)}" autocomplete="off"></div>
+      <div class="chips">${[['all', 'الكل'], ['paid', 'مشتركين'], ['trial', 'تجريبي'], ['soon', 'ينتهي قريباً'], ['expired', 'منتهي'], ['blocked', 'محظور'], ['new', 'جديد'], ['idle', 'بدون نشاط']].map(([k, t]) => `<button class="chip ${filter === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
+      <div class="list">${list.length ? list.map(r => { const [c, t] = subState(r); return `<button class="row" data-r="${r.id}"><div class="main"><b>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></b>
+        <span>${esc(r.owner_email || '—')}</span><span>${r.last_login_at ? 'آخر دخول ' + ago(r.last_login_at) : 'بعده ما دخل'}</span><span>${r.staff} موظف · ${r.items} مادة · ${r.moves_7d} حركة بالأسبوع · ${r.last_move_at ? 'آخر نشاط ' + ago(r.last_move_at) : 'ماكو نشاط'}</span></div>
+        <div class="end"><span class="pill ${c}">${t}</span>${r.claim_at ? '<span class="pill warn">💰 بلّغ دفع</span>' : ''}${r.push_devices ? '' : '<span class="small muted">🔕 بدون إشعارات</span>'}</div></button>`; }).join('') : '<div class="empty">ماكو مطاعم</div>'}</div></div>`;
+    const qi = $('#aq'); qi.oninput = () => { query = qi.value; const p = qi.selectionStart; draw(); const n = $('#aq'); n.focus(); n.setSelectionRange(p, p); };
+    $$('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; draw(); });
+    $$('[data-r]').forEach(b => b.onclick = () => openRest(b.dataset.r));
+  };
+  draw();
+}
+// كل تغيير بالاشتراك ينسأل عنه قبل، لأن الضغطة تغير دخول المطعم فوراً
+async function openRest(id) {
+  sheet('<div class="empty" id="rload">لحظة…</div>');
+  try {
+    const d = await API.adminDetail(id);
+    if (!$('#rload')) return; // سد النافذة قبل ما توصل البيانات
+    const r = d.restaurant; const [c, t, days] = subState(r);
+    sheet(`<h3>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></h3>
+      <div class="banner" style="margin-bottom:10px"><span class="pill ${c}">${t}</span><span class="small muted">ينتهي ${day(r.subscription_ends_at)} · سجّل ${day(r.created_at)}</span></div>
+      ${r.is_active ? '' : `<div class="note bad" style="margin-bottom:10px"><b>محظور:</b> لا المدير ولا الموظفين يگدرون يدخلون.${r.block_reason ? '<br>السبب: ' + esc(r.block_reason) : ''}</div>`}
+      ${d.claim ? `<div class="note warn" style="margin-bottom:10px">💰 <b>المدير يگول دفع ${PAID[d.claim.plan][0]}</b> (${ago(d.claim.claimed_at)}). تأكد من الفلوس، وبعدها اضغط "استلمت".</div>` : ''}
+      <div class="grid2" style="margin-bottom:10px">
+        <a class="btn ghost sm" href="#/messages/${r.id}">${I.send} رسالة</a>
+        ${r.is_active ? '<button class="btn danger sm" id="ban">🔒 حظر المطعم</button>' : '<button class="btn sm" id="unban">🔓 فك الحظر</button>'}
+      </div>
+      <div class="card stack" style="margin-bottom:10px"><b>وصلتك فلوس من هذا المطعم؟</b>
+        <div class="row2"><button class="btn sm" data-paid="monthly">استلمت شهر</button><button class="btn dark sm" data-paid="yearly">استلمت سنة</button></div>
+        <p class="small muted" style="margin:0">اضغط بس بعد ما تستلم الفلوس. نسألك قبل ما يتفعل.</p></div>
+      <form class="card stack" id="dyf" style="margin-bottom:10px"><label class="f">كم يوم يدخل من اليوم؟<input class="input" id="dy" type="number" inputmode="numeric" min="0" max="3650" required placeholder="مثلاً 15"></label>
+        <div class="chips">${[3, 7, 15, 30].map(n => `<button type="button" class="chip" data-dy="${n}">${n} يوم</button>`).join('')}</div>
+        <button class="btn dark" id="dygo">حدد الأيام</button><p class="small muted" style="margin:0">بعد ما تخلص الأيام يشوف بياناته بس وما يسجل. حتى تمنعه من الدخول نهائياً احظره.</p></form>
+      <div class="row2" style="margin-bottom:14px"><select class="input" id="pl" aria-label="الخطة">${Object.entries(PLANS).map(([k, v]) => `<option value="${k}" ${r.plan === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn ghost" id="plgo">تغيير الخطة فقط</button></div>
+      ${d.history.length ? `<h3 style="font-size:16px">تغييرات الاشتراك</h3>
+      <div class="list" style="margin-bottom:12px">${d.history.map((h, i) => `<div class="row" style="cursor:default"><div class="main"><b>${esc(subText(h.after))}</b><span>كان: ${esc(subText(h.before))}</span><span>${ago(h.created_at)}</span></div><button class="btn ghost sm" data-undo="${i}">رجّعه</button></div>`).join('')}</div>` : ''}
+      <h3 style="font-size:16px">المدراء</h3>
+      <div class="list" style="margin-bottom:12px">${d.members.map(m => `<div class="row" style="cursor:default"><div class="main"><b>${esc(m.name)}</b><span dir="ltr" style="text-align:right">${esc(m.email)}</span>${m.last_sign_in_at ? `<span>آخر تسجيل دخول ${ago(m.last_sign_in_at)}</span>` : ''}</div><span class="pill">${m.role === 'owner' ? 'صاحب المطعم' : 'مدير'}</span></div>`).join('') || '<div class="empty">—</div>'}</div>
+      <h3 style="font-size:16px">الموظفين</h3>
+      <div class="list" style="margin-bottom:12px">${d.staff.map(s => `<div class="row" style="cursor:default"><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن' : 'موظف'}${s.active ? '' : ' · موقوف'}${s.failed_attempts ? ' · محاولات غلط ' + s.failed_attempts : ''}</span></div>${s.locked ? `<button class="btn sm" data-unl="${s.id}">فك القفل</button>` : ''}</div>`).join('') || '<div class="empty">ماكو موظفين</div>'}</div>
+      <h3 style="font-size:16px">آخر الحركات</h3>
+      <div class="list" style="margin-bottom:12px">${d.recent_moves.map(m => moveRow({ ...m, items: { name: m.item, unit: m.unit }, reversed_by: m.reversed ? 1 : null })).join('') || '<div class="empty">ماكو حركات</div>'}</div>
+      <h3 style="font-size:16px">آخر الإشعارات</h3>
+      <div class="list">${d.recent_notifications.map(n => `<div class="row" style="cursor:default"><span class="dot ${n.severity}"></span><div class="main"><b>${esc(n.title)}</b><span style="white-space:pre-line">${esc(n.body)}</span></div><div class="end"><span class="small muted">${ago(n.created_at)}</span><span class="small">${n.pushed ? '📲' : ''}</span></div></div>`).join('') || '<div class="empty">ماكو إشعارات</div>'}</div>`, el => {
+      const save = (btn, patch, msg) => busy(btn, async () => { const x = await API.adminSetSub(id, patch); toast(msg(x), 'ok'); await reload(); openRest(id); });
+      const ask = async (patch, msg, ...q) => { if (await confirmBox(...q)) { sheet('<div class="empty">لحظة…</div>'); try { toast(msg(await API.adminSetSub(id, patch)), 'ok'); await reload(); } catch (e) { toast(e.message, 'danger'); } } openRest(id); };
+      const until = x => day(x.subscription_ends_at);
+      $$('[data-paid]', el).forEach(b => b.onclick = () => {
+        const [word, days] = PAID[b.dataset.paid], end = new Date(Math.max(Date.now(), new Date(r.subscription_ends_at)) + days * 864e5);
+        ask({ plan: b.dataset.paid, add_days: days, is_active: true }, x => `تفعّل لحد ${until(x)} ✓`, `استلمت فلوس ${word} من ${r.name}؟`, 'إي، فعّله', false, `${A.bill?.[b.dataset.paid] ? `السعر ${money(A.bill[b.dataset.paid])}. ` : ''}ينضاف ${days} يوم، ويشتغل لحد ${day(end)}.`);
+      });
+      $('#unban', el) && ($('#unban', el).onclick = () => ask({ is_active: true }, () => 'انفك الحظر ✓', `تفك الحظر عن ${r.name}؟`, 'فك الحظر', false, days > 0 ? `باقيله ${days} يوم، ويرجع يشتغل عادي.` : 'أيامه خلصانة، فيشوف بياناته بس. حتى يسجل حددله أيام.'));
+      $$('[data-undo]', el).forEach(b => b.onclick = () => {
+        const w = d.history[b.dataset.undo].before;
+        ask({ plan: w.plan, ends_at: w.subscription_ends_at, is_active: w.is_active, block_reason: w.block_reason }, () => 'رجع مثل ما كان ✓', `ترجّع اشتراك ${r.name} مثل ما كان؟`, 'رجّعه', false, subText(w));
+      });
+      $$('[data-dy]', el).forEach(b => b.onclick = () => { $('#dy', el).value = b.dataset.dy; });
+      $('#dyf', el).onsubmit = e => { e.preventDefault(); save($('#dygo', el), { days: +$('#dy', el).value }, x => `يدخل لحد ${until(x)} ✓`); };
+      $('#ban', el) && ($('#ban', el).onclick = () => blockSheet(r));
+      $('#plgo', el).onclick = () => save($('#plgo', el), { plan: $('#pl', el).value }, () => 'تغيرت الخطة ✓');
+      $$('[data-unl]', el).forEach(b => b.onclick = () => busy(b, async () => { await API.adminUnlock(b.dataset.unl); toast('انفك القفل ✓', 'ok'); await reload(); openRest(id); }));
+    });
+  } catch (e) { closeSheet(); toast(e.message, 'danger'); }
+}
+function blockSheet(r) {
+  sheet(`<h3>تحظر ${esc(r.name)}؟</h3><p class="muted" style="margin-top:0">المدراء والموظفين ينمنعون من الدخول هسه. البيانات تبقى محفوظة وترجع لما تفك الحظر.</p>
+    <form class="stack" id="bf"><label class="f">السبب <small>(يطلع للمدير)</small><input class="input" id="b-r" maxlength="200" value="ما اندفع الاشتراك"></label>
+      <div class="row2"><button type="button" class="btn ghost" id="b-no">إلغاء</button><button class="btn danger" id="b-go">حظر</button></div></form>`, el => {
+    $('#b-no', el).onclick = () => openRest(r.id);
+    $('#bf', el).onsubmit = e => { e.preventDefault(); busy($('#b-go', el), async () => { await API.adminSetSub(r.id, { is_active: false, block_reason: $('#b-r', el).value }); toast('انحظر ✓', 'ok'); closeSheet(); render(); }); };
+  });
+}
+
+/* ================= التنبيهات ================= */
+function drawAlerts(list) {
+  const fresh = list.filter(n => !n.is_read).length;
+  $('#main').innerHTML = `${push.banner(true)}
+    <div class="section-h" style="margin-top:6px"><h2>${fresh} غير مقروءة</h2>${fresh ? '<button class="btn ghost sm" id="all">تعليم الكل كمقروء</button>' : ''}</div>
+    <div class="list">${list.length ? list.map(notifRow).join('') : '<div class="empty">ماكو تنبيهات بعد. أول ما يسجل مطعم جديد أو يدفع واحد يوصلك هنا.</div>'}</div>`;
+  push.bind();
+  $$('[data-n]').forEach(b => b.onclick = async () => {
+    const n = list.find(x => x.id === b.dataset.n);
+    if (!n.is_read) { n.is_read = true; b.classList.remove('unread'); API.adminMarkRead(n.id).then(refreshUnread, () => {}); }
+    if (n.restaurant_id) openRest(n.restaurant_id);
+  });
+  $('#all') && ($('#all').onclick = () => busy($('#all'), async () => { await API.adminMarkRead(); await refreshUnread(); render(); }));
+}
+
+/* ================= الرسائل ================= */
+const TARGETS = { all: 'كل المطاعم', paid: 'المشتركين', trial: 'التجريبي', expired: 'المنتهي اشتراكهم' };
+const MSG_TPL = [['تحديث جديد', 'تحديث جديد بمخزني', 'نزل تحديث جديد. سد التطبيق وافتحه من جديد حتى يوصلك.\nالجديد: '], ['تذكير بالدفع', 'تذكير بالاشتراك', 'اشتراككم قرب يخلص. افتحوا الإعدادات واضغطوا "السعر وطريقة الدفع"، أو تواصلوا ويانا واتساب: ' + WHATSAPP],
+  ['صيانة', 'صيانة قصيرة', 'التطبيق راح يتوقف شوية للصيانة. بياناتكم محفوظة.']];
+function drawMessages(log, rid) {
+  const one = A.list.find(r => r.id === rid);
+  const active = A.list.filter(r => r.is_active), left = r => new Date(r.subscription_ends_at) > new Date();
+  const count = t => active.filter(r => t === 'all' || (t === 'expired' ? !left(r) : left(r) && (r.plan === 'trial') === (t === 'trial'))).length;
+  $('#main').innerHTML = `<form class="card stack" id="mf">
+      <h2 style="font-size:18px">رسالة للمطاعم</h2><p class="small muted" style="margin:0">توصل لتنبيهات المدير داخل التطبيق، ولموبايله إذا مشغّل الإشعارات.</p>
+      <label class="f">لمن؟<select class="input" id="m-to">${Object.entries(TARGETS).map(([k, t]) => `<option value="${k}">${t} (${count(k)})</option>`).join('')}
+        ${active.length ? `<optgroup label="مطعم واحد">${active.map(r => `<option value="${r.id}" ${r === one ? 'selected' : ''}>${esc(r.name)} · ${esc(r.code)}</option>`).join('')}</optgroup>` : ''}</select></label>
+      <div class="chips">${MSG_TPL.map(([t], i) => `<button type="button" class="chip" data-mt="${i}">${t}</button>`).join('')}</div>
+      <label class="f">العنوان<input class="input" id="m-t" required minlength="2" maxlength="80"></label>
+      <label class="f">الرسالة<textarea class="input" id="m-b" rows="4" required minlength="2" maxlength="600"></textarea></label>
+      <button class="btn block" id="m-go">${I.send} إرسال</button></form>
+    <div class="section-h"><h2>رسائلك السابقة</h2></div>
+    <div class="list">${log.map(m => `<div class="row" style="cursor:default"><div class="main"><b>${esc(m.title)}</b><span style="white-space:pre-line">${esc(m.body)}</span><span>${esc(m.target === 'one' ? m.restaurant_name || 'مطعم انحذف' : TARGETS[m.target])} · انقرت من ${m.seen} من ${m.sent}</span></div><div class="end"><span class="small muted">${ago(m.created_at)}</span></div></div>`).join('') || '<div class="empty">بعدك ما دزيت رسالة</div>'}</div>`;
+  $$('[data-mt]').forEach(b => b.onclick = () => { const [, t, x] = MSG_TPL[b.dataset.mt]; $('#m-t').value = t; $('#m-b').value = x; $('#m-b').focus(); });
+  $('#mf').onsubmit = async e => {
+    e.preventDefault();
+    const to = $('#m-to').value, group = to in TARGETS, title = $('#m-t').value, body = $('#m-b').value;
+    if (!await confirmBox(`ترسل "${title.trim()}" ${group ? `لـ${TARGETS[to]} (${count(to)})` : 'لمطعم ' + active.find(r => r.id === to).name}؟`, 'إرسال')) return;
+    busy($('#m-go'), async () => { const n = await API.adminSend(title, body, group ? to : 'one', group ? null : to); toast(`وصلت لـ${n === 1 ? 'مطعم واحد' : fmt(n) + (n < 11 ? ' مطاعم' : ' مطعم')} ✓`, 'ok'); go('#/messages'); });
+  };
+}
+
+/* ================= المشاكل والنسخة الاحتياطية ================= */
+// النسخة تشتغل كل يوم، فإذا مرت 36 ساعة بدونها معناها اكو عطل
+const backupOk = at => at && Date.now() - new Date(at) < 36 * 36e5;
+function backupBar(at) {
+  const ok = backupOk(at);
+  return `<div class="note ${ok ? '' : 'bad'} banner" style="margin-bottom:14px"><span><b>النسخة الاحتياطية</b><br><span class="small">${at ? 'آخر وحدة: ' + ago(at) : 'ما انرسلت ولا وحدة بعد'}</span></span><button class="btn ghost sm" id="bk-go">أرسل نسخة هسه</button></div>`;
+}
+function drawProblems() {
+  const order = { danger: 0, warning: 1, info: 2 };
+  const list = [...A.probs].sort((a, b) => order[a.severity] - order[b.severity]);
+  const fix = p => p.kind === 'locked_staff' ? `<button class="btn sm" data-pu="${p.ref_id}">فك القفل</button>` : '';
+  $('#main').innerHTML = list.length ? `<div class="list">${list.map(p => `<div class="row" style="cursor:default"><span class="dot ${p.severity}"></span><div class="main"><b>${esc(p.restaurant_name)}</b><span>${esc(p.message)}</span></div><div class="end" style="flex-direction:row;gap:6px;display:flex">${fix(p)}<button class="btn ghost sm" data-pd="${p.restaurant_id}">تفاصيل</button></div></div>`).join('')}</div>`
+    : A.errs.length ? '' : '<div class="card empty">ماكو أي مشكلة هسه 👌</div>';
+  if (A.errs.length) $('#main').insertAdjacentHTML('beforeend', `<div class="section-h"><h2>أعطال التطبيق (آخر 7 أيام)</h2></div><div class="list">${A.errs.map(x => `<div class="row" style="cursor:default"><span class="dot danger"></span><div class="main"><b dir="auto" style="overflow-wrap:anywhere">${esc(x.message)}</b><span dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc([x.source, x.route && '#/' + x.route, x.agent, x.version && 'v' + x.version].filter(Boolean).join(' · '))}</span></div><div class="end"><span class="pill">${fmt(x.hits)} مرة</span><span class="small muted">${ago(x.last_at)}</span></div></div>`).join('')}</div>`);
+  $$('[data-pu]').forEach(b => b.onclick = () => busy(b, async () => { await API.adminUnlock(b.dataset.pu); toast('انفك القفل ✓', 'ok'); render(); }));
+  $$('[data-pd]').forEach(b => b.onclick = () => openRest(b.dataset.pd));
+}
+
+/* ================= المساعد الذكي ================= */
+const TOOL_T = { set_subscription: 'تعديل اشتراك', unlock_staff: 'فك قفل موظف', reverse_movement: 'تصحيح حركة', sql_query: 'قرا من قاعدة البيانات' };
+function mdLite(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+function drawAI() {
+  let chat = store.get('mk-ai-chat', []);
+  const sugg = ['شنو المشاكل اللي تحتاج انتباه اليوم؟', 'منو اشتراكه قرب يخلص؟', 'أكثر مطعم نشط هذا الأسبوع', 'شكد مطعم سجّل هذا الشهر؟'];
+  const draw = (busyNow) => {
+    if (tabNow() !== 'ai') return;
+    $('#main').innerHTML = `<div class="chat" id="chat">
+      ${chat.length ? '' : `<div class="card"><b>هلا 👋</b><p class="muted" style="margin:6px 0 0">اسألني أي شي عن المطاعم، أو گلي شنو أصلّح. أگدر أقرا كل البيانات، وأمدد الاشتراكات، وأفك قفل الموظفين، وأصحح الحركات الغلط.</p></div>
+        <div class="chips" style="flex-wrap:wrap">${sugg.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
+      ${chat.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}">${mdLite(m.content)}${(m.actions || []).length ? `<div class="acts">${m.actions.map(a => `<span class="pill ${a.ok ? 'ok' : 'bad'}">${a.ok ? '✓' : '✗'} ${TOOL_T[a.tool] || a.tool}</span>`).join('')}</div>` : ''}</div>`).join('')}
+      ${busyNow ? '<div class="msg a muted">يفكر…</div>' : ''}
+    </div>
+    <form class="chat-form" id="cfm"><textarea class="input" id="cin" rows="1" placeholder="اكتب رسالتك…" ${busyNow ? 'disabled' : ''}></textarea><button class="btn" id="csend" ${busyNow ? 'disabled' : ''}>إرسال</button></form>
+    ${chat.length ? '<button class="btn ghost sm" id="cclr" style="margin-top:8px">محادثة جديدة</button>' : ''}`;
+    const box = $('#chat'); box.lastElementChild && box.lastElementChild.scrollIntoView({ block: 'end' });
+    $$('[data-q]').forEach(b => b.onclick = () => send(b.dataset.q));
+    $('#cclr') && ($('#cclr').onclick = () => { chat = []; store.del('mk-ai-chat'); draw(); });
+    const inp = $('#cin');
+    inp.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#cfm').requestSubmit(); } };
+    $('#cfm').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (v) send(v); };
+  };
+  const send = async (text) => {
+    chat.push({ role: 'user', content: text }); store.set('mk-ai-chat', chat.slice(-40)); draw(true);
+    try {
+      const r = await API.aiChat(chat.map(m => ({ role: m.role, content: m.content })));
+      chat.push({ role: 'assistant', content: r.reply || '—', actions: (r.actions || []).filter(a => a.tool !== 'sql_query') });
+      if ((r.actions || []).some(a => a.tool !== 'sql_query' && a.ok)) { try { await load(); } catch { /* ignore */ } }
+    } catch (e) { chat.push({ role: 'assistant', content: '⚠️ ' + e.message }); }
+    store.set('mk-ai-chat', chat.slice(-40)); draw();
+  };
+  draw();
+}
+
+/* ================= التشغيل ================= */
+window.addEventListener('hashchange', render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loadedAt > 60e3 && idle()) { refreshUnread(); render(); } });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'open' && e.data.url) go('#' + (e.data.url.split('#')[1] || '/alerts')); });
+if ('serviceWorker' in navigator) swReady().catch(() => {});
+API.onSignedOut(() => { if (on) login('انتهت الجلسة، سجّل دخول من جديد.'); });
+start();
+})();

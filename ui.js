@@ -1,0 +1,231 @@
+/* مخزني — أدوات الواجهة المشتركة بين تطبيق المطاعم (app.js) ولوحة الإدارة (panel/panel.js) */
+(function () {
+'use strict';
+// ما يشتغل داخل إطار بموقع ثاني، حتى محد يخدع المستخدم بأزرار مخفية (GitHub Pages ما تسمح بـX-Frame-Options)
+if (window.top !== window.self) {
+  document.body.innerHTML = '<p style="padding:24px;text-align:center"><a href="./" target="_blank" rel="noopener">افتح مخزني بصفحة لحاله</a></p>';
+  throw new Error('مخزني ما يشتغل داخل إطار');
+}
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 3 });
+const money = n => Math.round(Number(n || 0)).toLocaleString('en-US') + ' د.ع';
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+const WHATSAPP = '+964 774 780 0611';
+
+function ago(ts) {
+  const d = (Date.now() - new Date(ts).getTime()) / 1000;
+  if (d < 60) return 'هسه';
+  if (d < 3600) return 'قبل ' + Math.floor(d / 60) + ' دقيقة';
+  if (d < 86400) return 'قبل ' + Math.floor(d / 3600) + ' ساعة';
+  return dateStr(ts);
+}
+function dateStr(ts) {
+  const d = new Date(ts);
+  return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + timeStr(ts);
+}
+function timeStr(ts) {
+  const d = new Date(ts); let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, '0');
+  const p = h < 12 ? 'ص' : 'م'; h = h % 12 || 12; return h + ':' + m + ' ' + p;
+}
+
+const TYPE = {
+  in: { t: 'استلام', verb: 'استلم', cls: 'mv-in', sign: '+' },
+  out: { t: 'سحب', verb: 'سحب', cls: 'mv-out', sign: '−' },
+  waste: { t: 'تالف', verb: 'سجّل تالف', cls: 'mv-waste', sign: '−' },
+  adjust: { t: 'تسوية جرد', verb: 'تسوية', cls: 'mv-adjust', sign: '' },
+};
+
+/* ================= أيقونات ================= */
+const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I = {
+  home: svg('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
+  box: svg('<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>'),
+  log: svg('<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>'),
+  bell: svg('<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
+  more: svg('<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>'),
+  in: svg('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>'),
+  out: svg('<path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/>'),
+  count: svg('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  search: svg('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+  back: svg('<path d="m9 18 6-6-6-6"/>'),
+  team: svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
+  chart: svg('<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>'),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>'),
+  truck: svg('<path d="M3 6h11v10H3zM14 9h4l3 4v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'),
+  cart: svg('<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="16.5" cy="19.5" r="1.5"/>'),
+  pot: svg('<path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M2 10h20M9 3v3M15 3v3"/>'),
+  swap: svg('<path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/>'),
+  net: svg('<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l12-4v4M16 13.5h.01"/>'),
+  sale: svg('<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+  shield: svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>'),
+  qr: svg('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>'),
+  logout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'),
+  trash: svg('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'),
+  edit: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/>'),
+  send: svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>'),
+  warn: svg('<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17v.01"/>'),
+  chat: svg('<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/>'),
+  phone: svg('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>'),
+};
+
+/* ================= عناصر عامة ================= */
+function toast(msg, kind = '', title = '') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.innerHTML = (title ? `<b>${esc(title)}</b>` : '') + esc(msg).replace(/\n/g, '<br>');
+  $('#toasts').prepend(el);
+  $$('#toasts .toast').slice(3).forEach(t => t.remove());
+  setTimeout(() => el.remove(), kind === 'danger' ? 7000 : 3800);
+  el.onclick = () => el.remove();
+}
+function beep(sev) {
+  try {
+    const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const tones = sev === 'danger' ? [880, 660, 880] : [740, 990];
+    tones.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+      const t = ctx.currentTime + i * 0.16;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      o.start(t); o.stop(t + 0.15);
+    });
+  } catch { /* ignore */ }
+  if (navigator.vibrate) navigator.vibrate(sev === 'danger' ? [200, 100, 200] : 120);
+}
+function sheet(html, onMount) {
+  closeSheet();
+  const root = $('#sheet-root');
+  root.innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
+  const bd = $('.backdrop', root);
+  bd.addEventListener('click', e => { if (e.target === bd) closeSheet(); });
+  const first = $('input:not([type=hidden]),select,textarea', root);
+  if (first && !('ontouchstart' in window)) setTimeout(() => { if (!root.contains(document.activeElement)) first.focus(); }, 60);
+  onMount && onMount($('.sheet', root));
+}
+function closeSheet() { $('#sheet-root').innerHTML = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+function confirmBox(text, yes = 'تأكيد', danger = false, more = '') {
+  return new Promise(res => {
+    sheet(`<h3>${esc(text)}</h3>${more ? `<p class="muted" style="margin-top:-4px">${esc(more)}</p>` : ''}<div class="row2"><button class="btn ghost" data-v="0">إلغاء</button><button class="btn ${danger ? 'danger' : 'dark'}" data-v="1">${esc(yes)}</button></div>`,
+      el => $$('button', el).forEach(b => b.onclick = () => { closeSheet(); res(b.dataset.v === '1'); }));
+  });
+}
+async function busy(btn, fn) {
+  const t = btn?.innerHTML; if (btn) { btn.disabled = true; btn.innerHTML = 'لحظة…'; }
+  try { return await fn(); }
+  catch (e) {
+    if (e.expired && UI.onExpired) return UI.onExpired();
+    toast(e.message || 'صار خطأ', 'danger');
+  }
+  finally { if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = t; } }
+}
+// فرق السعر عن قبله: ▲ 20%. أقل من 1% ما ينحسب
+function priceDiff(old, now) {
+  const d = +old > 0 && +now > 0 ? (now / old - 1) * 100 : 0;
+  return Math.abs(d) < 1 ? '' : `<b class="num ${d > 0 ? 'diff-neg' : 'diff-pos'}">${d > 0 ? '▲' : '▼'} ${Math.round(Math.abs(d))}%</b>`;
+}
+function notifRow(n) {
+  return `<button class="row ${n.is_read ? '' : 'unread'}" data-n="${n.id}"><span class="dot ${n.severity}"></span><div class="main"><b>${esc(n.title)}</b><span style="white-space:pre-line">${esc(n.body)}</span></div><div class="end"><span class="small muted">${ago(n.created_at)}</span></div></button>`;
+}
+function moveRow(m, clickable) {
+  const fix = m.type === 'adjust' && m.reversal_of;
+  const ty = fix ? { t: 'تصحيح', cls: 'mv-adjust' } : (TYPE[m.type] || TYPE.out);
+  const q = Math.abs(+m.qty);
+  const sign = m.type === 'adjust' ? (+m.qty > 0 ? '+' : '−') : ty.sign;
+  const tag = m.reversed_by ? ' <span class="pill warn">مُصححة</span>' : '';
+  const open = clickable ? `<button class="row" data-mv="${m.id}">` : '<div class="row" style="cursor:default">';
+  const close = clickable ? '</button>' : '</div>';
+  return `${open}<div class="main"><b>${m.items ? esc(m.items.name) + ' · ' : ''}<span class="${ty.cls}">${ty.t}</span>${tag}</b>
+    <span>${esc(m.actor_name || '—')}${m.reason && !fix ? ' · ' + esc(m.reason) : ''}${m.note ? ' · ' + esc(m.note) : ''}</span></div>
+    <div class="end"><b class="num ${ty.cls}" ${m.reversed_by ? 'style="text-decoration:line-through;opacity:.6"' : ''}>${sign}${fmt(q)} ${m.items ? `<small>${esc(m.items.unit)}</small>` : ''}</b><span class="small muted">${ago(m.created_at)}</span></div>${close}`;
+}
+
+/* ================= التثبيت وإشعارات الموبايل (Push) ================= */
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
+function installCard(name = 'مخزني') {
+  if (standalone()) return '';
+  setTimeout(() => { $('#inst') && ($('#inst').onclick = async () => { if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } }); });
+  return `<div class="card stack"><h2 style="font-size:17px">${I.phone} نزّل ${name} على الموبايل</h2>
+    ${isIOS ? '<p class="small muted" style="margin:0">بالسفاري: زر المشاركة ← إضافة إلى الشاشة الرئيسية.</p>'
+      : deferredInstall ? '<button type="button" class="btn dark" id="inst">تثبيت التطبيق</button>' : '<p class="small muted" style="margin:0">من قائمة المتصفح (⋮) اختار "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".</p>'}</div>`;
+}
+function b64ToU8(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+// الـService Worker مال هذا التطبيق بالذات: serviceWorker.ready ممكن يرجع مال التطبيق الثاني، لأن اللوحة داخل مجلد الموقع
+async function swReady() {
+  const r = await navigator.serviceWorker.register('sw.js'), w = r.installing || r.waiting;
+  if (!r.active && w) await new Promise(res => w.addEventListener('statechange', () => /^(activated|redundant)$/.test(w.state) && res()));
+  return r;
+}
+// flag: مفتاح "الإشعارات شغالة" لهذا المستخدم، save: يحفظ الجهاز بالسيرفر، text: نصوص التطبيق
+function makePush({ flag, save, text, onChange }) {
+  function state() {
+    if (!('serviceWorker' in navigator)) return 'unsupported';
+    if (isIOS && !standalone()) return 'ios-install';
+    if (!('PushManager' in window) || !('Notification' in window)) return 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    if (Notification.permission === 'granted' && store.get(flag(), false)) return 'on';
+    return 'off';
+  }
+  function banner(always) {
+    const st = state();
+    if (st === 'on') return always ? `<div class="note" style="margin-bottom:12px">✅ إشعارات الموبايل شغالة على هذا الجهاز <button type="button" class="btn ghost sm" id="push-test" style="margin-top:8px">جرّب إشعار</button></div>` : '';
+    const box = (cls, html) => `<div class="note ${cls}" style="margin-bottom:12px">${html}</div>`;
+    if (st === 'ios-install') return box('warn', `<b>حتى توصلك الإشعارات على الآيفون:</b><br>اضغط زر المشاركة <b>⎋</b> بالسفاري ← <b>إضافة إلى الشاشة الرئيسية</b>، وبعدين افتح ${text.app} من الأيقونة وشغّل الإشعارات.`);
+    if (st === 'denied') return box('bad', 'الإشعارات مقفولة لهذا الموقع. افتح إعدادات المتصفح ← الإشعارات ← اسمح لـ مخزني.');
+    if (st === 'unsupported') return always ? box('', 'هذا المتصفح ما يدعم الإشعارات. استخدم كروم على الأندرويد أو سفاري على الآيفون (بعد الإضافة للشاشة الرئيسية).') : '';
+    return box('warn', `<div class="banner"><span><b>شغّل إشعارات الموبايل</b><br><span class="small">${text.why}</span></span><button type="button" class="btn sm" id="push-on">${I.bell} تشغيل</button></div>`);
+  }
+  function bind() {
+    $('#push-on') && ($('#push-on').onclick = () => busy($('#push-on'), async () => { await enable(); onChange(); }));
+    $('#push-test') && ($('#push-test').onclick = () => busy($('#push-test'), async () => {
+      (await swReady()).showNotification('📦 تجربة: ' + text.app, { body: text.test, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', dir: 'rtl', lang: 'ar', tag: 'test' });
+    }));
+  }
+  async function keep(sub) {
+    const j = sub.toJSON();
+    await save({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
+    store.set(flag(), true);
+  }
+  async function enable() {
+    if (await Notification.requestPermission() !== 'granted') throw new Error('لازم توافق على الإشعارات حتى توصلك');
+    const r = await swReady(), key = await API.vapidKey();
+    if (!key) throw new Error('الإشعارات مو جاهزة بعد، حاول بعد دقيقة');
+    await keep(await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) }));
+    toast(text.done, 'ok');
+  }
+  // كل ما ينفتح التطبيق نتأكد إن الجهاز بعده مسجل
+  async function sync() {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return;
+      const sub = await (await swReady()).pushManager.getSubscription();
+      if (sub) await keep(sub); else store.del(flag());
+    } catch { /* ignore */ }
+  }
+  async function off() {
+    try { const sub = 'serviceWorker' in navigator && await (await swReady()).pushManager?.getSubscription(); if (sub) await API.removePush(sub.endpoint); } catch { /* ignore */ }
+    store.del(flag());
+  }
+  return { banner, bind, sync, off };
+}
+
+const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, standalone, installCard, swReady, makePush, onExpired: null };
+window.UI = UI;
+})();
