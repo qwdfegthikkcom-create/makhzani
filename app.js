@@ -3,7 +3,7 @@
 'use strict';
 
 /* ================= أدوات ================= */
-const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, installCard, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
+const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, installCard, latin, phoneNo, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
 
 function startOf(period) {
@@ -209,7 +209,7 @@ function codeScreen() {
   const inp = $('#otp'), btn = $('#otp-go'), re = $('#resend');
   const err = m => { $('#otp-e').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
   $('#otp-back').onclick = () => store.del('mk-otp');
-  inp.oninput = () => { inp.value = inp.value.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/\D/g, ''); err(''); };
+  inp.oninput = () => { inp.value = latin(inp.value).replace(/\D/g, ''); err(''); };
   $('#otp-f').onsubmit = async e => {
     e.preventDefault();
     if (inp.value.length < 6) return err('اكتب الرمز كامل، 6 أرقام');
@@ -236,15 +236,27 @@ function codeScreen() {
   count(Math.max(0, OTP_WAIT - Math.floor((Date.now() - p.at) / 1000)));
 }
 
+const phoneField = v => `<label class="f">رقم موبايلك <small>(واتساب، حتى نتواصل وياك)</small><input class="input num" id="a-phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="20" placeholder="07XXXXXXXXX" value="${esc(v || '')}"></label>`;
+const PHONE_BAD = 'اكتب رقم موبايلك صحيح، مثل 07701234567';
+// التسجيل ممكن يكون مباشر، أو ينتظر الموافقة، أو مسدود. السيرفر هو اللي يمنع، وهنا نعرف المستخدم من البداية
+function signupNote(el, box) {
+  API.signupMode().then(m => {
+    if (!el.isConnected) return;
+    if (m === 'review') { el.textContent = '5 أيام تجربة مجانية. نراجع طلبك، ويوصلك إيميل أول ما يتفعل.'; return; }
+    if (m !== 'closed') return;
+    el.textContent = 'التسجيل مسدود هسه.';
+    box.innerHTML = `<div class="note">راسلنا واتساب، ونخبرك أول ما يفتح.</div><a class="btn block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, 'هلا، أريد أسجل مطعمي بمخزني')}">واتساب</a>`;
+  }, () => {});
+}
 function ownerAuth(mode) {
   const sign = mode === 'signup';
   const inv = store.get('mk-invite', null);
   $('#app').innerHTML = `<div class="auth">
     <a href="#/" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
     <h1>${inv ? (sign ? 'انضم كمدير' : 'دخول المدير') : sign ? 'سجّل مطعمك' : 'دخول المدير'}</h1>
-    <p class="lead">${inv ? 'عندك دعوة تصير مدير بمطعم. ' + (sign ? 'سوّ حساب بإيميلك.' : 'ادخل بحسابك حتى تقبلها.') : sign ? '5 أيام تجربة مجانية، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
+    <p class="lead" id="a-lead">${inv ? 'عندك دعوة تصير مدير بمطعم. ' + (sign ? 'سوّ حساب بإيميلك.' : 'ادخل بحسابك حتى تقبلها.') : sign ? '5 أيام تجربة مجانية، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
     <form class="stack" id="f" novalidate>
-      ${sign && !inv ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization"></label>` : ''}
+      ${sign && !inv ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization"></label>${phoneField()}` : ''}
       <label class="f">الإيميل<input class="input" id="a-email" type="email" required autocomplete="${sign ? 'email' : 'username'}" inputmode="email" dir="ltr" value="${sign ? '' : esc(store.get('mk-email', ''))}"></label>
       <label class="f">كلمة السر ${sign ? '<small>(8 أحرف أو أكثر)</small>' : ''}<input class="input" id="a-pass" type="password" required minlength="${sign ? 8 : 6}" autocomplete="${sign ? 'new-password' : 'current-password'}" dir="ltr"></label>
       <div id="a-err"></div>
@@ -255,6 +267,7 @@ function ownerAuth(mode) {
       ${sign ? 'عندك حساب؟ <a href="#/login"><b>سجّل دخول</b></a>' : `ما عندك حساب؟ <a href="#/signup"><b>${inv ? 'سوّ حساب' : 'سجّل مطعمك'}</b></a> · <a href="#" id="forgot">نسيت كلمة السر</a>`}
     </p>
   </div>`;
+  if (sign && !inv) signupNote($('#a-lead'), $('#f'));
   const err = m => { $('#a-err').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
   $('#forgot') && ($('#forgot').onclick = async e => {
     e.preventDefault();
@@ -265,14 +278,13 @@ function ownerAuth(mode) {
   $('#f').onsubmit = async e => {
     e.preventDefault(); err('');
     const email = $('#a-email').value.trim(), pass = $('#a-pass').value;
+    const phone = sign && !inv ? phoneNo($('#a-phone').value) : '';
+    if (sign && !inv && $('#a-rest').value.trim().length < 2) return err('اكتب اسم المطعم');
+    if (sign && !inv && !phone) return err(PHONE_BAD);
     if (!/^\S+@\S+\.\S+$/.test(email)) return err('اكتب إيميل صحيح');
     if (sign && pass.length < 8) return err('كلمة السر لازم 8 أحرف أو أكثر');
     if (!pass) return err('اكتب كلمة السر');
-    if (sign && !inv) {
-      const rn = $('#a-rest').value.trim();
-      if (rn.length < 2) return err('اكتب اسم المطعم');
-      store.set('mk-pending-rest', { name: rn, owner: 'المدير' });
-    }
+    if (sign && !inv) store.set('mk-pending-rest', { name: $('#a-rest').value.trim(), owner: 'المدير', phone });
     const btn = $('#a-go'); btn.disabled = true; btn.textContent = 'لحظة…';
     try {
       if (sign) {
@@ -344,7 +356,7 @@ async function startOwner() {
     }
     const pending = store.get('mk-pending-rest', null);
     if (!S.rests.length && pending && !inv) {
-      try { await API.createRestaurant(pending.name, pending.owner); S.rests = await API.myRestaurants(); store.del('mk-pending-rest'); }
+      try { await API.createRestaurant(pending.name, pending.owner, pending.phone); S.rests = await API.myRestaurants(); store.del('mk-pending-rest'); }
       catch (e) { toast(e.message, 'danger'); }
     }
     const saved = store.get('mk-rid', null);
@@ -385,24 +397,29 @@ async function syncRest(now) {
   S.rest = cur;
   if (cur.is_active && !was.is_active) enterRestaurant();
   const moved = cur.subscription_ends_at !== was.subscription_ends_at && /^#\/(home|more)?$/.test(location.hash);
-  if (cur.is_active !== was.is_active || canWrite() !== could || moved) render();
+  if (cur.is_active !== was.is_active || cur.signup_state !== was.signup_state || canWrite() !== could || moved) render();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncRest(); });
 function blockedScreen() {
-  const r = S.rest, text = `هلا، دخول مطعم ${r.name} (${r.code}) موقوف وأريد أفعّله`;
+  const r = S.rest, st = r.signup_state, text = st ? `هلا، سجلت مطعم ${r.name} (${r.code}) بمخزني وأريد أفعّله` : `هلا، دخول مطعم ${r.name} (${r.code}) موقوف وأريد أفعّله`;
   $('#app').innerHTML = `<div class="auth">
     <div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>
-    <h1>دخول ${esc(r.name)} موقوف 🔒</h1>
+    ${st === 'pending' ? `<h1>وصل طلبك ✓</h1>
+    <p class="lead">نراجع طلب ${esc(r.name)} ونفعّله. يوصلك إيميل أول ما يتفعل، وبيومها تبدي الـ5 أيام المجانية.</p>`
+    : st ? `<h1>ما انقبل الطلب</h1>
+    <p class="lead">ما كدرنا نفعّل ${esc(r.name)}. إذا تشوف اكو غلط، راسلنا واتساب ونراجعه وياك.</p>`
+    : `<h1>دخول ${esc(r.name)} موقوف 🔒</h1>
     <p class="lead">${r.block_reason ? 'السبب: ' + esc(r.block_reason) : 'إدارة مخزني أوقفت دخول هذا المطعم.'}</p>
-    <div class="note" style="margin-bottom:16px">بياناتكم محفوظة، وترجع مثل ما هي لما يتفعل المطعم.</div>
+    <div class="note" style="margin-bottom:16px">بياناتكم محفوظة، وترجع مثل ما هي لما يتفعل المطعم.</div>`}
     <div class="stack">
-      <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/${WHATSAPP.replace(/\D/g, '')}?text=${encodeURIComponent(text)}">تواصل واتساب</a>
-      <a class="btn dark block" href="#/pay">ادفع الاشتراك</a>
+      <a class="btn block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, text)}">${st === 'pending' ? 'مستعجل؟ راسلنا واتساب' : 'تواصل واتساب'}</a>
+      ${st ? '' : '<a class="btn dark block" href="#/pay">ادفع الاشتراك</a>'}
       <button class="btn ghost block" id="bl-re">تفعّل؟ جرّب مرة ثانية</button>
       ${S.rests.filter(x => x.id !== r.id).map(x => `<button class="btn ghost block" data-rest="${x.id}">افتح ${esc(x.name)}</button>`).join('')}
       <button class="btn ghost block" id="bl-out">تسجيل خروج</button>
     </div></div>`;
-  $('#bl-re').onclick = () => busy($('#bl-re'), async () => { await syncRest(true); if (!S.rest.is_active) toast('بعده موقوف', 'danger'); });
+  $('#bl-re').onclick = () => busy($('#bl-re'), async () => { await syncRest(true); if (!S.rest.is_active) toast(S.rest.signup_state === 'pending' ? 'بعده ما تفعّل. ننتظر المراجعة' : 'بعده موقوف', S.rest.signup_state === 'pending' ? '' : 'danger'); });
+  if (st === 'pending') { const b = $('#bl-re'), again = () => setTimeout(() => { if (b.isConnected) syncRest(true).finally(again); }, 45e3); again(); } // يفتح لحاله أول ما ينقبل
   $('#bl-out').onclick = ownerLogout;
   $$('[data-rest]').forEach(b => b.onclick = () => switchRest(b.dataset.rest));
 }
@@ -430,9 +447,10 @@ function onboard() {
   const p = store.get('mk-pending-rest', {});
   $('#app').innerHTML = `<div class="auth">
     <div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>
-    <h1>خلّي نسوي مطعمك</h1><p class="lead">خطوة وحدة وتبدي.</p>
+    <h1>خلّي نسوي مطعمك</h1><p class="lead">اكتب اسم المطعم ورقمك.</p>
     <form class="stack" id="f">
       <label class="f">اسم المطعم أو الكافيه<input class="input" id="o-rest" required maxlength="80" value="${esc(p.name || '')}"></label>
+      ${phoneField(p.phone)}
       <button class="btn block" id="o-go">ابدأ</button>
       <button class="btn ghost block" type="button" id="o-inv">عندي كود دعوة كمدير</button>
       <button class="btn ghost block" type="button" id="o-out">تسجيل خروج</button>
@@ -441,8 +459,10 @@ function onboard() {
   $('#o-inv').onclick = async () => { const r = await inviteSheet(null); if (r) { S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r) || S.rests[0]; enterRestaurant(); go('#/home'); } };
   $('#f').onsubmit = e => {
     e.preventDefault();
+    const phone = phoneNo($('#a-phone').value);
+    if (!phone) return toast(PHONE_BAD, 'danger');
     busy($('#o-go'), async () => {
-      const r = await API.createRestaurant($('#o-rest').value.trim(), 'المدير');
+      const r = await API.createRestaurant($('#o-rest').value.trim(), 'المدير', phone);
       store.del('mk-pending-rest');
       S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r.id) || S.rests[0];
       enterRestaurant(); go('#/items'); trialNote(r);

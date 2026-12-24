@@ -42,7 +42,7 @@ self.makhzaniSW = ({ prefix, version, shell, other }) => {
       icon: 'icons/icon-192.png',
       badge: 'icons/badge-96.png',
       dir: 'rtl', lang: 'ar',
-      renotify: !!d.tag,
+      renotify: !!d.tag, silent: false,
       requireInteraction: d.severity === 'danger',
       vibrate: d.severity === 'danger' ? [300, 120, 300, 120, 300] : [150],
       data: { url: d.url || './#/alerts' },

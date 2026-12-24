@@ -18,6 +18,14 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 };
 const WHATSAPP = '+964 774 780 0611';
+// الأرقام العربية والفارسية تنقبل، لأن كيبورد الموبايل يكتبها
+const latin = s => String(s ?? '').replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15);
+// رقم الموبايل بشكل واحد: 07xxxxxxxxx، أو الدولي مثل ما هو. فارغ إذا غلط
+function phoneNo(s) {
+  const d = latin(s).replace(/[^\d+]/g, '').replace(/^(\+|00)?9640?/, '0').replace(/^(7\d{9})$/, '0$1');
+  return /^07\d{9}$/.test(d) || (!/^07/.test(d) && /^\+?\d{10,15}$/.test(d)) ? d : '';
+}
+const waLink = (phone, text) => `https://wa.me/${phone.replace(/^0(?=7\d{9}$)/, '964').replace(/\D/g, '')}${text ? '?text=' + encodeURIComponent(text) : ''}`;
 
 function ago(ts) {
   const d = (Date.now() - new Date(ts).getTime()) / 1000;
@@ -76,6 +84,10 @@ const I = {
   send: svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>'),
   warn: svg('<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17v.01"/>'),
   chat: svg('<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/>'),
+  share: svg('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 11H5v10h14V11h-2"/>'),
+  check: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
+  dots: svg('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
+  addbox: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>'),
   phone: svg('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>'),
 };
 
@@ -89,19 +101,32 @@ function toast(msg, kind = '', title = '') {
   setTimeout(() => el.remove(), kind === 'danger' ? 7000 : 3800);
   el.onclick = () => el.remove();
 }
-function beep(sev) {
+// المتصفح (وخصوصاً الآيفون) ما يسمح بالصوت إلا بعد أول لمسة، فنجهزه وياها. وبين رنة ورنة نوقفه حتى ما يصرف بطارية
+let audio = null, armed = false;
+const quiet = () => { clearTimeout(quiet.t); quiet.t = setTimeout(() => audio.suspend().catch(() => {}), 2500); };
+function wakeAudio() {
+  if (armed && audio.state !== 'interrupted') return; // interrupted: الآيفون قطعه بمكالمة أو قفل شاشة
   try {
-    const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
-    const tones = sev === 'danger' ? [880, 660, 880] : [740, 990];
-    tones.forEach((f, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
-      const t = ctx.currentTime + i * 0.16;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-      o.start(t); o.stop(t + 0.15);
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume().then(() => { armed = true; quiet(); }, () => {});
+  } catch { /* ignore */ }
+}
+['click', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, wakeAudio, { capture: true, passive: true }));
+async function beep(sev) {
+  if (navigator.vibrate) navigator.vibrate(sev === 'danger' ? [200, 100, 200] : 120);
+  try {
+    if (!audio) return; // بعده ما لمس الشاشة
+    await Promise.race([audio.resume(), new Promise(ok => setTimeout(ok, 800))]);
+    if (audio.state !== 'running') return;
+    quiet();
+    (sev === 'danger' ? [880, 660, 880, 660, 880] : [784, 1047, 1319]).forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'triangle'; o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+      const t = audio.currentTime + 0.03 + i * 0.18;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.start(t); o.stop(t + 0.32);
     });
   } catch { /* ignore */ }
-  if (navigator.vibrate) navigator.vibrate(sev === 'danger' ? [200, 100, 200] : 120);
 }
 function sheet(html, onMount) {
   closeSheet();
@@ -177,11 +202,37 @@ let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
 function installCard(name = 'مخزني') {
   if (standalone()) return '';
-  setTimeout(() => { $('#inst') && ($('#inst').onclick = async () => { if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } }); });
   return `<div class="card stack"><h2 style="font-size:17px">${I.phone} نزّل ${name} على الموبايل</h2>
-    ${isIOS ? '<p class="small muted" style="margin:0">بالسفاري: زر المشاركة ← إضافة إلى الشاشة الرئيسية.</p>'
-      : deferredInstall ? '<button type="button" class="btn dark" id="inst">تثبيت التطبيق</button>' : '<p class="small muted" style="margin:0">من قائمة المتصفح (⋮) اختار "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".</p>'}</div>`;
+    <p class="small muted" style="margin:0">يصير أيقونة بالشاشة مثل أي تطبيق، وتوصلك الإشعارات بصوت.</p>
+    <button type="button" class="btn dark" data-install="${esc(name)}">${deferredInstall ? 'تثبيت التطبيق' : 'وريني الخطوات'}</button></div>`;
 }
+// متصفح داخل إنستغرام أو فيسبوك أو تيك توك: ما بيه لا تثبيت ولا إشعارات
+const inApp = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|Bytedance|Snapchat|; wv\)/i.test(navigator.userAgent);
+function installSheet(name) {
+  const real = isIOS ? 'سفاري' : 'كروم', step = (ic, t, more) => `<li><span class="step-ic">${ic}</span><div><b>${t}</b>${more ? `<span>${more}</span>` : ''}</div></li>`;
+  const open = step(I.box, `افتح ${esc(name)} من الأيقونة الجديدة`, 'مو من المتصفح. إذا طلب منك، سجّل دخول مرة ثانية.');
+  const allow = step(I.bell, 'اضغط "تشغيل" وبعدها "سماح"', 'تلگاه بالشريط الأصفر فوگ.');
+  sheet(`<h3>${inApp ? `افتحه ب${real} أول` : `ضيف ${esc(name)} لشاشة الموبايل`}</h3>
+    ${inApp ? `<p class="muted" style="margin-top:-4px">إنت فاتح الموقع من داخل تطبيق ثاني، وهنا ما تشتغل الإشعارات.</p>
+      <ol class="how">${step(I.share, 'انسخ الرابط', 'بالزر الجوه.')}${step(I.box, `افتح ${real} والصقه بمكان العنوان`)}${step(I.phone, 'ارجع لهاي الصفحة هناك', 'وامشي على باقي الخطوات.')}</ol>
+      <button type="button" class="btn block" id="in-copy" style="margin-top:14px">نسخ الرابط</button>`
+    : isIOS ? `<ol class="how">
+      ${step(I.share, 'اضغط زر المشاركة', `هذا شكله، وتلگاه جوه أو يم العنوان. إذا ما تشوفه، اضغط النقاط الثلاث <span class="ic-in">${I.dots}</span> وتلگاه بيها.`)}
+      ${step(I.addbox, 'اختار "إضافة إلى الشاشة الرئيسية"', 'انزل بالقائمة لجوه حتى تلگاها. إذا ما طلعت، اضغط "المزيد".')}
+      ${step(I.check, 'اضغط "إضافة" فوگ', 'إذا شفت خيار "فتح كتطبيق ويب"، خليه شغال.')}${open}${allow}</ol>`
+    : `<ol class="how">${step(I.dots, 'اضغط النقاط الثلاث فوگ', 'بمتصفح كروم.')}${step(I.addbox, 'اختار "تثبيت التطبيق"', 'أو "إضافة إلى الشاشة الرئيسية".')}${open}${allow}</ol>`}
+    <button type="button" class="btn ghost block" id="in-x" style="margin-top:10px">تمام</button>`, el => {
+    $('#in-x', el).onclick = closeSheet;
+    $('#in-copy', el) && ($('#in-copy', el).onclick = async () => {
+      const url = location.origin + location.pathname;
+      try { await navigator.clipboard.writeText(url); toast('انتسخ الرابط ✓', 'ok'); } catch { prompt('انسخ الرابط:', url); }
+    });
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-install]'); if (!b) return;
+  if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } else installSheet(b.dataset.install);
+});
 function b64ToU8(b64) {
   const pad = '='.repeat((4 - b64.length % 4) % 4);
   const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
@@ -193,28 +244,29 @@ async function swReady() {
   if (!r.active && w) await new Promise(res => w.addEventListener('statechange', () => /^(activated|redundant)$/.test(w.state) && res()));
   return r;
 }
-// flag: مفتاح "الإشعارات شغالة" لهذا المستخدم، save: يحفظ الجهاز بالسيرفر، text: نصوص التطبيق
-function makePush({ flag, save, text, onChange }) {
+// flag: مفتاح "الإشعارات شغالة" لهذا المستخدم، save: يحفظ الجهاز بالسيرفر، text: نصوص التطبيق، test: تجربة من السيرفر بدل المحلية
+function makePush({ flag, save, text, onChange, test }) {
   function state() {
-    if (!('serviceWorker' in navigator)) return 'unsupported';
-    if (isIOS && !standalone()) return 'ios-install';
-    if (!('PushManager' in window) || !('Notification' in window)) return 'unsupported';
+    if (inApp || (isIOS && !standalone())) return 'install';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
     if (Notification.permission === 'denied') return 'denied';
     if (Notification.permission === 'granted' && store.get(flag(), false)) return 'on';
     return 'off';
   }
   function banner(always) {
     const st = state();
-    if (st === 'on') return always ? `<div class="note" style="margin-bottom:12px">✅ إشعارات الموبايل شغالة على هذا الجهاز <button type="button" class="btn ghost sm" id="push-test" style="margin-top:8px">جرّب إشعار</button></div>` : '';
+    if (st === 'on') return always ? `<div class="note" style="margin-bottom:12px">✅ إشعارات الموبايل شغالة على هذا الجهاز <button type="button" class="btn ghost sm" id="push-test" style="margin-top:8px">جرّب إشعار</button>
+      <details class="small" style="margin-top:8px"><summary>توصل بدون صوت؟</summary>${isIOS ? `إعدادات الآيفون ← الإشعارات ← ${text.app} ← شغّل "الأصوات". وتأكد الموبايل مو على الصامت.` : `اضغط ضغطة طويلة على أيقونة ${text.app} ← معلومات التطبيق ← الإشعارات، واختار مع صوت. وتأكد الموبايل مو على الصامت.`}</details></div>` : '';
     const box = (cls, html) => `<div class="note ${cls}" style="margin-bottom:12px">${html}</div>`;
-    if (st === 'ios-install') return box('warn', `<b>حتى توصلك الإشعارات على الآيفون:</b><br>اضغط زر المشاركة <b>⎋</b> بالسفاري ← <b>إضافة إلى الشاشة الرئيسية</b>، وبعدين افتح ${text.app} من الأيقونة وشغّل الإشعارات.`);
-    if (st === 'denied') return box('bad', 'الإشعارات مقفولة لهذا الموقع. افتح إعدادات المتصفح ← الإشعارات ← اسمح لـ مخزني.');
+    if (st === 'install') return box('warn', `<div class="banner"><span><b>خلي التنبيهات توصلك بصوت</b><br><span class="small">ضيف ${text.app} لشاشة الموبايل أول.${text.alt || ''}</span></span><button type="button" class="btn sm" data-install="${text.app}">وريني</button></div>`);
+    if (st === 'denied') return box('bad', isIOS ? `الإشعارات مقفولة. افتح إعدادات الآيفون ← الإشعارات ← ${text.app} ← شغّل "السماح بالإشعارات".` : 'الإشعارات مقفولة لهذا الموقع. افتح إعدادات المتصفح ← الإشعارات ← اسمح لـ مخزني.');
     if (st === 'unsupported') return always ? box('', 'هذا المتصفح ما يدعم الإشعارات. استخدم كروم على الأندرويد أو سفاري على الآيفون (بعد الإضافة للشاشة الرئيسية).') : '';
     return box('warn', `<div class="banner"><span><b>شغّل إشعارات الموبايل</b><br><span class="small">${text.why}</span></span><button type="button" class="btn sm" id="push-on">${I.bell} تشغيل</button></div>`);
   }
   function bind() {
     $('#push-on') && ($('#push-on').onclick = () => busy($('#push-on'), async () => { await enable(); onChange(); }));
     $('#push-test') && ($('#push-test').onclick = () => busy($('#push-test'), async () => {
+      if (test) return test();
       (await swReady()).showNotification('📦 تجربة: ' + text.app, { body: text.test, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', dir: 'rtl', lang: 'ar', tag: 'test' });
     }));
   }
@@ -245,6 +297,6 @@ function makePush({ flag, save, text, onChange }) {
   return { banner, bind, sync, off };
 }
 
-const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
+const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, latin, phoneNo, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
 window.UI = UI;
 })();

@@ -96,7 +96,8 @@
       const rows = ok(await sb.from('members').select('role, display_name, restaurants(*)').eq('user_id', id));
       return rows.filter(r => r.restaurants).map(r => ({ ...r.restaurants, my_role: r.role, my_name: r.display_name }));
     },
-    async createRestaurant(name, ownerName) { return ok(await sb.rpc('create_restaurant', { p_name: name, p_owner_name: ownerName })); },
+    async createRestaurant(name, ownerName, phone) { return ok(await sb.rpc('create_restaurant', { p_name: name, p_owner_name: ownerName, p_phone: phone || null })); },
+    async signupMode() { return ok(await sb.rpc('signup_mode')); }, // review | open | closed
     async updateRestaurant(id, patch) { return ok(await sb.from('restaurants').update(patch).eq('id', id).select().single()); },
 
     async items(rid) {
@@ -328,6 +329,10 @@
     async adminDecidePayment(id, yes, reason) { return ok(await sb.rpc('admin_decide_payment', { p_id: id, p_ok: yes, p_reason: reason || null })); },
     async adminBackupNow() { return ok(await sb.rpc('admin_backup_now')); },
     async adminErrors() { return ok(await sb.rpc('admin_errors')); },
+    async adminSignups() { return ok(await sb.rpc('admin_signups')); }, // المطاعم اللي تنتظر الموافقة أو انرفضت
+    async adminDecideSignup(id, yes) { return ok(await sb.rpc('admin_decide_signup', { p_id: id, p_ok: yes })); },
+    async adminSetSignupMode(mode) { ok(await sb.rpc('admin_set_signup_mode', { p_mode: mode })); },
+    async adminTestAlert() { return ok(await sb.rpc('admin_test_alert')); }, // push | mail
     async adminAccounts() { return ok(await sb.rpc('admin_accounts')); },
     async adminSend(title, body, target, rid) { return ok(await sb.rpc('admin_send_message', { p_title: title, p_body: body, p_target: target, p_restaurant_id: rid || null })); },
     async adminMessages() { return ok(await sb.rpc('admin_messages')); },

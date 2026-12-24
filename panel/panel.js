@@ -2,16 +2,18 @@
    الصلاحية يفحصها السيرفر بكل طلب (private.is_platform_admin)، وهذا الملف واجهة بس. */
 (function () {
 'use strict';
-const { $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, swReady, makePush, loadScript, qrSvg } = window.UI;
+const { $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, latin, waLink, swReady, makePush, loadScript, qrSvg } = window.UI;
 const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
 const PAID = { monthly: ['شهر', 30], yearly: ['سنة', 365] };
 const day = d => new Date(d).toLocaleDateString('en-GB');
 const subText = s => `${s.is_active ? '' : '🔒 محظور · '}${PLANS[s.plan] || s.plan} لحد ${day(s.subscription_ends_at)}`;
 let on = false, email = '', unread = 0, run = 0, loadedAt = 0; // on: داخل كإدارة
-let A = { st: null, list: [], probs: [], errs: [], accounts: [], bill: null }, query = '', filter = 'all';
+let A = { st: null, list: [], probs: [], errs: [], accounts: [], bill: null, signups: [], mode: 'review' }, query = '', filter = 'all';
 const push = makePush({
   flag: () => 'mk-panel-push', save: s => API.savePush(null, s), onChange: () => render(),
-  text: { app: 'إدارة مخزني', why: 'حتى يوصلك كل مطعم جديد وكل بلاغ دفع حتى لو اللوحة مسدودة', test: 'هيج راح توصلك تنبيهات المطاعم ✓', done: 'تمام! تنبيهات المطاعم راح توصل لهذا الموبايل' },
+  text: { app: 'إدارة مخزني', why: 'حتى يوصلك كل مطعم جديد وكل بلاغ دفع حتى لو اللوحة مسدودة', alt: ' لحد ما تضيفها، المهم يوصلك بالإيميل.', done: 'تمام! تنبيهات المطاعم راح توصل لهذا الموبايل' },
+  // تجربة حقيقية من السيرفر، حتى يتأكد إن التنبيه يوصل واللوحة مسدودة
+  test: async () => { const to = await API.adminTestAlert(); toast(to === 'push' ? 'انرسل. لازم يوصلك خلال ثواني' : 'انرسل على إيميلك', 'ok'); },
 });
 
 /* ================= الدخول ================= */
@@ -64,10 +66,13 @@ function shell(tab) {
   window.scrollTo(0, 0);
 }
 async function load() {
-  const [st, list, probs, errs, accounts, bill] = await Promise.all([API.adminStats(), API.adminRestaurants(), API.adminProblems(), API.adminErrors(), API.adminAccounts(), API.billing()]);
+  const [st, all, probs, errs, accounts, bill, signups, mode] = await Promise.all([API.adminStats(), API.adminRestaurants(), API.adminProblems(), API.adminErrors(), API.adminAccounts(), API.billing(), API.adminSignups(), API.signupMode()]);
   // المحظور إنت حظرته، فمو مشكلة تحتاج انتباه
-  const blocked = new Set(list.filter(r => !r.is_active).map(r => r.id));
-  A = { st, list, probs: probs.filter(p => !blocked.has(p.restaurant_id)), errs, accounts, bill }; loadedAt = Date.now();
+  const blocked = new Set(all.filter(r => !r.is_active).map(r => r.id));
+  // طلب التسجيل بعده مو مطعم، فما ينحسب ويه المطاعم ولا ويه المحظورين
+  const asks = new Set(signups.map(r => r.id)), list = all.filter(r => !asks.has(r.id));
+  st.restaurants -= asks.size; st.blocked -= asks.size;
+  A = { st, list, probs: probs.filter(p => !blocked.has(p.restaurant_id)), errs, accounts, bill, signups, mode }; loadedAt = Date.now();
 }
 // بعد أي تغيير: الصفحة اللي ورا النافذة تتحدث وياها
 async function reload() { await load(); ({ list: drawHome, problems: drawProblems })[tabNow()]?.(); }
@@ -106,17 +111,21 @@ function subState(r) {
   return [days <= 7 ? 'warn' : 'ok', (PLANS[r.plan] || r.plan) + ' · ' + word, days];
 }
 function drawHome() {
-  const st = A.st, claims = A.list.filter(r => r.claim_at);
+  const st = A.st, claims = A.list.filter(r => r.claim_at), waiting = A.signups.filter(r => r.state === 'pending'), refused = A.signups.filter(r => r.state === 'rejected');
   const cards = list => `<div class="grid2 grid4">${list.map(([k, t, c]) => `<div class="card stat ${c || ''}"><b class="num">${fmt(st[k])}</b><span>${t}</span></div>`).join('')}</div>`;
   const backup = backupBar(st.last_backup), late = !backupOk(st.last_backup);
   const b = A.bill, bill = `<div class="section-h"><h2>السعر وطريقة الدفع</h2><button class="btn ghost sm" id="bill">${b ? 'تغيير' : 'اكتبهم'}</button></div>
     ${b ? `<div class="card stack">${Object.keys(PAID).filter(k => b[k]).map(k => `<div class="banner"><span>سعر ال${PAID[k][0]}</span><b class="num">${money(b[k])}</b></div>`).join('')}<div class="banner"><span>التحويل على ${esc(b.method)}</span><b class="num" dir="ltr" style="overflow-wrap:anywhere">${esc(b.account)}</b></div><div class="banner"><span>رمز QR للدفع</span><b>${b.qr ? 'موجود ✓' : 'ماكو'}</b></div></div>`
     : '<div class="note warn">المطاعم ما تعرف السعر ولا وين تحوّل الفلوس. اكتبهم حتى يطلعون بتطبيقهم.</div>'}`;
-  $('#main').innerHTML = `${late ? backup : ''}
+  $('#main').innerHTML = `${late ? backup : ''}${push.banner()}
+    ${waiting.length ? `<div class="section-h" style="margin-top:0"><h2>🆕 تنتظر موافقتك (${waiting.length})</h2></div><div class="stack" style="margin-bottom:14px">${waiting.map(signupCard).join('')}</div>` : ''}
     ${claims.length ? `<div class="section-h" style="margin-top:0"><h2>💰 طلبات تأكيد دفع (${claims.length})</h2></div><div class="list" style="margin-bottom:14px">${claims.map(r => `<button class="row" data-r="${r.id}"><span class="dot warning"></span><div class="main"><b>${esc(r.name)}</b><span>يگول دفع ${PAID[r.claim_plan][0]} · ${ago(r.claim_at)}</span></div><span class="btn sm">راجعه</span></button>`).join('')}</div>` : ''}
     ${cards([['restaurants', 'مطعم مسجّل'], ['expiring_7d', 'ينتهي خلال أسبوع', 'warn'], ['expired', 'منتهي', 'bad'], ['blocked', 'محظور', 'bad']])}
     <div id="rlist" style="margin-top:14px"></div>
     ${A.accounts.length ? `<div class="section-h"><h2>سجلوا وما فتحوا مطعم (${A.accounts.length})</h2></div><div class="list">${A.accounts.map(a => `<div class="row" style="cursor:default"><div class="main"><b dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(a.email)}</b><span>سجّل ${ago(a.created_at)}</span></div>${a.confirmed ? '' : '<span class="pill warn">ما أكد الإيميل</span>'}</div>`).join('')}</div>` : ''}
+    ${refused.length ? `<details style="margin-top:14px"><summary class="small muted">طلبات مرفوضة (${refused.length})، تنمسح بعد 7 أيام</summary><div class="stack" style="margin-top:10px">${refused.map(signupCard).join('')}</div></details>` : ''}
+    <div class="section-h"><h2>المطاعم الجديدة</h2></div>
+    <div class="card stack"><div class="chips" style="flex-wrap:wrap">${Object.entries(MODES).map(([k, m]) => `<button class="chip ${A.mode === k ? 'on' : ''}" data-mode="${k}">${m[0]}</button>`).join('')}</div><p class="small muted" style="margin:0">${MODES[A.mode][1]}</p></div>
     ${bill}
     <div class="section-h"><h2>أرقام المنصة</h2></div>
     ${cards([['active_paid', 'مشترك يدفع', 'ok'], ['trial', 'بالتجربة'], ['new_30d', 'جديد هذا الشهر'], ['moves_today', 'حركة اليوم']])}
@@ -124,10 +133,31 @@ function drawHome() {
     ${late ? '' : backup}`;
   $('#bk-go').onclick = () => busy($('#bk-go'), async () => { await API.adminBackupNow(); toast('النسخة بالطريق لإيميلك', 'ok'); });
   $('#bill').onclick = () => billSheet(b);
+  $$('[data-mode]').forEach(x => x.onclick = () => { if (x.dataset.mode !== A.mode) busy(x, async () => { await API.adminSetSignupMode(x.dataset.mode); toast('انحفظ ✓', 'ok'); await reload(); }); });
+  push.bind(); bindSignups(reload);
   drawList();
 }
-// الأرقام العربية والفواصل تنقبل، لأن كيبورد الموبايل يكتبها
-const latin = s => s.replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15);
+
+/* ================= طلبات التسجيل ================= */
+const MODES = {
+  review: ['ينتظر موافقتي', 'أي مطعم جديد ما يدخل إلا بعد ما تقبله. أيام التجربة تبدي من تقبله.'],
+  open: ['يدخل مباشرة', 'أي واحد يسجل يدخل ويجرب 5 أيام بدون ما ينتظرك. إذا سجلوا 20 مطعم بيوم واحد، الباقي ينتظر موافقتك.'],
+  closed: ['التسجيل مسدود', 'محد يگدر يسجل مطعم جديد. المطاعم الموجودة ما تتأثر.'],
+};
+function signupCard(r) {
+  return `<div class="card stack"><div class="banner"><b style="font-size:17px;overflow-wrap:anywhere">${esc(r.name)}</b><span class="small muted">${ago(r.created_at)}</span></div>
+    <div class="small" style="overflow-wrap:anywhere"><span dir="ltr">${esc(r.email || '—')}</span><br>${r.phone ? `<span class="num" dir="ltr">${esc(r.phone)}</span>` : '<span class="muted">ما كتب رقم</span>'}</div>
+    ${r.dup ? `<div class="note warn">نفس الرقم مسجل بـ: ${esc(r.dup)}. ممكن يريد يجدد التجربة المجانية.</div>` : ''}
+    ${r.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(r.phone, `هلا، وصلنا طلب تسجيل ${r.name} بمخزني`)}">${I.chat} اسأله واتساب</a>` : ''}
+    <div class="${r.state === 'pending' ? 'row2' : 'stack'}"><button class="btn sm" data-yes="${r.id}">اقبله</button>${r.state === 'pending' ? `<button class="btn ghost sm" data-no="${r.id}" data-name="${esc(r.name)}">ارفضه</button>` : ''}</div></div>`;
+}
+function bindSignups(done) {
+  $$('[data-yes]').forEach(b => b.onclick = () => busy(b, async () => { const r = await API.adminDecideSignup(b.dataset.yes, true); toast(`${r.name} يدخل لحد ${day(r.subscription_ends_at)} ✓`, 'ok'); await done(); }));
+  $$('[data-no]').forEach(b => b.onclick = async () => {
+    if (!await confirmBox(`ترفض ${b.dataset.name}؟`, 'ارفضه', true, 'ما يگدر يدخل. تگدر تقبله خلال 7 أيام، وبعدها ينمسح الطلب ويه حسابه.')) return;
+    try { await API.adminDecideSignup(b.dataset.no, false); toast('انرفض الطلب', 'ok'); await done(); } catch (e) { toast(e.message, 'danger'); }
+  });
+}
 const price = s => +latin(s).replace(/[^0-9]/g, '') || null;
 // صورة الرمز تنقرا هنا بالمتصفح، وينحفظ محتوى الرمز بس مو الصورة
 async function readQr(file) {
@@ -202,6 +232,10 @@ async function openRest(id) {
     const d = await API.adminDetail(id);
     if (!$('#rload')) return; // سد النافذة قبل ما توصل البيانات
     const r = d.restaurant; const [c, t, days] = subState(r);
+    if (r.signup_state) {
+      sheet(`<h3>${r.signup_state === 'pending' ? 'طلب تسجيل جديد' : 'طلب مرفوض'}</h3>${signupCard({ ...r, state: r.signup_state, email: d.members[0]?.email, dup: A.signups.find(x => x.id === id)?.dup })}`);
+      return bindSignups(async () => { closeSheet(); await render(); });
+    }
     sheet(`<h3>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></h3>
       <div class="banner" style="margin-bottom:10px"><span class="pill ${c}">${t}</span><span class="small muted">ينتهي ${day(r.subscription_ends_at)} · سجّل ${day(r.created_at)}</span></div>
       ${r.is_active ? '' : `<div class="note bad" style="margin-bottom:10px"><b>محظور:</b> لا المدير ولا الموظفين يگدرون يدخلون.${r.block_reason ? '<br>السبب: ' + esc(r.block_reason) : ''}</div>`}
@@ -213,6 +247,7 @@ async function openRest(id) {
         <div class="row2"><button class="btn" id="cl-ok">وصلت، فعّله</button><button class="btn ghost" id="cl-no">ما وصلت</button></div></div>` : ''}
       <div class="grid2" style="margin-bottom:10px">
         <a class="btn ghost sm" href="#/messages/${r.id}">${I.send} رسالة</a>
+        ${r.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(r.phone)}">${I.chat} واتساب</a>` : ''}
         ${r.is_active ? '<button class="btn danger sm" id="ban">🔒 حظر المطعم</button>' : '<button class="btn sm" id="unban">🔓 فك الحظر</button>'}
       </div>
       ${d.claim ? '' : `<div class="card stack" style="margin-bottom:10px"><b>وصلتك فلوس من هذا المطعم؟</b>

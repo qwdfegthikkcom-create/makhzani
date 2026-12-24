@@ -1,7 +1,7 @@
 /* مخزني — Service Worker تطبيق المطاعم */
-importScripts('sw-core.js?v=24');
+importScripts('sw-core.js?v=25');
 makhzaniSW({
-  prefix: 'mk-v', version: '24', other: 'panel/',
+  prefix: 'mk-v', version: '25', other: 'panel/',
   shell: ['./', 'index.html', 'styles.css', 'ui.js', 'api.js', 'export.js', 'import.js', 'purchases.js', 'recipes.js', 'sales.js', 'profit.js', 'count.js', 'branches.js', 'photos.js', 'account.js', 'pay.js', 'app.js', 'privacy.html', 'terms.html',
     'vendor/supabase.js', 'vendor/qrcode.js', 'vendor/html5-qrcode.min.js', 'vendor/jsbarcode.min.js',
     'fonts/plex-arabic-400.woff2', 'fonts/plex-arabic-600.woff2', 'fonts/plex-arabic-700.woff2', 'fonts/plex-latin-400.woff2', 'fonts/plex-latin-600.woff2', 'fonts/plex-latin-700.woff2',

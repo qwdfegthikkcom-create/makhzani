@@ -306,6 +306,13 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .plan{display:grid;gap:2px;text-align:start;padding:14px;border-radius:var(--r);border:2px solid var(--line);background:var(--card);cursor:pointer;color:inherit;align-content:start}
 .plan b.num{font-size:19px}
 .plan.on{border-color:var(--accent);background:var(--warn-bg)}
+.how{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.how li{display:flex;gap:12px;align-items:flex-start}
+.how li div>*{display:block}
+.how li span{color:var(--muted);font-size:14px}
+.how .step-ic{flex:none;width:46px;height:46px;border-radius:14px;background:var(--info-bg);color:var(--ink);display:grid;place-items:center}
+.step-ic svg{width:26px;height:26px}
+.how .ic-in{display:inline-block;vertical-align:middle;color:var(--ink)} .ic-in svg{width:22px;height:22px;vertical-align:middle}
 .steps{counter-reset:s}
 .steps>h2{counter-increment:s;display:flex;align-items:center;gap:8px;font-size:17px;margin-top:8px}
 .steps>h2::before{content:counter(s);width:26px;height:26px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-size:14px;flex:none}
