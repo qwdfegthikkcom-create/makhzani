@@ -1,6 +1,7 @@
 /* مخزني — أساس الـService Worker المشترك بين تطبيق المطاعم (sw.js) ولوحة الإدارة (panel/sw.js): يشتغل بدون نت + يستقبل الإشعارات */
 // prefix: كاش هذا التطبيق بس، لأن الاثنين على نفس الموقع وما لازم واحد يمسح كاش الثاني. other: مجلد مو تابع لهذا التطبيق.
-self.makhzaniSW = ({ prefix, version, shell, other }) => {
+// sums: بصمة كل ملف كود بهاي النسخة.
+self.makhzaniSW = ({ prefix, version, shell, other, sums = {} }) => {
   const CACHE = prefix + version, scope = self.registration.scope, SLOW = 1500;
   // ملفات الكود برقم النسخة، فما تتغير أبد وتطلع من الذاكرة مباشرة
   const versioned = f => /\.(js|css)$/.test(f) && !f.includes('vendor/') ? f + '?v=' + version : f;
@@ -8,15 +9,28 @@ self.makhzaniSW = ({ prefix, version, shell, other }) => {
   // الاستضافة تحوّل index.html إلى /، والمتصفح يرفض يعرض صفحة محفوظة جاية من تحويل، فنحفظ المحتوى لحاله
   const plain = async res => res.redirected ? new Response(await res.blob(), { headers: { 'content-type': res.headers.get('content-type') } }) : res;
   const put = (req, res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(async c => c.put(req, await plain(copy))); } return res; };
+  // وقت النشر تبقى الاستضافة ترجع ملفات قديمة لثواني. الملف لازم يكون من نفس النسخة، وإلا ننتظر ونعيد
+  const ours = async (f, res) => {
+    if (sums[f]) return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await res.arrayBuffer()))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('') === sums[f];
+    return !/(^\.\/|\.html)$/.test(f) || (await res.text()).includes('?v=' + version);
+  };
+  async function grab(f, wait = [1, 3, 6, 10]) {
+    // no-cache: يتأكد من السيرفر، حتى ما تنحفظ نسخة قديمة موجودة بذاكرة المتصفح
+    const req = new Request(versioned(f), { cache: 'no-cache' }), res = await fetch(req).catch(() => null);
+    if (res?.ok && await ours(f, res.clone())) return [req, await plain(res)];
+    if (!wait.length) throw new Error(f + ' ' + (res ? res.ok ? 'نسخة ثانية' : res.status : 'ماكو نت'));
+    await new Promise(r => setTimeout(r, wait[0] * 1000));
+    return grab(f, wait.slice(1));
+  }
   const mine = url => url.startsWith(scope) && !(other && url.startsWith(scope + other));
 
   self.addEventListener('install', e => {
-    // no-cache: يتأكد من السيرفر، حتى ما تنحفظ نسخة قديمة موجودة بذاكرة المتصفح
-    e.waitUntil(caches.open(CACHE).then(c => Promise.all(shell.map(async f => {
-      const req = new Request(versioned(f), { cache: 'no-cache' }), res = await fetch(req);
-      if (!res.ok) throw new Error(f + ' ' + res.status);
-      return c.put(req, await plain(res));
-    }))).then(() => self.skipWaiting()));
+    // كل الملفات أو ولا واحد: ما ينحفظ شي إلا بعد ما تكمل كلها من نفس النسخة
+    e.waitUntil(Promise.all(shell.map(f => grab(f))).then(async all => {
+      const c = await caches.open(CACHE);
+      await Promise.all(all.map(([req, res]) => c.put(req, res)));
+      return self.skipWaiting();
+    }));
   });
   self.addEventListener('activate', e => {
     e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(prefix) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

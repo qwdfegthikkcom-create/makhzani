@@ -467,7 +467,7 @@ function onboard() {
       const r = await API.createRestaurant($('#o-rest').value.trim(), 'المدير', phone);
       store.del('mk-pending-rest');
       S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r.id) || S.rests[0];
-      enterRestaurant(); go('#/items'); trialNote(r);
+      enterRestaurant(); go('#/home'); trialNote(r);
     });
   };
 }
@@ -493,7 +493,7 @@ function shell(active, body, { title, sub, back, pay } = {}) {
     <header class="topbar">
       ${back ? `<a class="icon-btn" href="${back}" aria-label="رجوع">${I.back}</a>` : `<div class="logo-mark">م</div>`}
       <div class="title"><b>${esc(title || S.rest?.name || 'مخزني')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
-      <a class="icon-btn" href="#/alerts" aria-label="التنبيهات">${I.bell}<span class="badge ${S.unread ? '' : 'hide'}" data-unread>${S.unread}</span></a>
+      ${G.button()}
     </header>
     ${S.rest && !canWrite() && !pay ? `<div class="note bad banner" style="margin-bottom:12px"><span><b>الاشتراك منتهي</b><br>تشوف بياناتك بس، وما تگدر تسجل.</span>${PAY_BTN}</div>` : ''}
     ${AC.banner()}
@@ -537,9 +537,9 @@ function failBox(e) { const m = $('#main'); if (m) { m.innerHTML = `<div class="
 routes.home = () => {
   shell('home', '<div class="empty">لحظة…</div>');
   return live('home', async () => {
-    const [items, rep, notifs] = await Promise.all([loadItems(true), API.report(rid(), startOf('today')), API.notifications(rid(), 6)]);
-    return { items, rep, notifs, day: isoDay() };
-  }, ({ items, rep, notifs, day }) => {
+    const [items, rep, notifs, start] = await Promise.all([loadItems(true), API.report(rid(), startOf('today')), API.notifications(rid(), 6), G.load()]);
+    return { items, rep, notifs, start, day: isoDay() };
+  }, ({ items, rep, notifs, start, day }) => {
     if (day !== isoDay()) rep = { totals: { out_n: 0, out_v: 0, waste_n: 0, waste_v: 0 } }; // أرقام البارحة ما تطلع على إنها اليوم
     PH.load();
     const active = items.filter(i => !i.archived);
@@ -549,11 +549,13 @@ routes.home = () => {
     const exp = active.filter(i => i.expiry_date && daysTo(i.expiry_date) <= S.rest.expiry_alert_days).length;
     const days = daysLeft(S.rest);
     const sells = items.some(i => i.sale_deduct !== null); // سجّل بيع من قبل، فزر البيع يطلع بالرئيسية
+    const path = G.state(start, active), ready = !path || active.some(i => +i.stock > 0); // المطعم الجديد: خطواته بس، وبعد ما يكتب الموجود تطلع القيمة والأزرار
     $('#main').innerHTML = `
-      ${push.banner()}
+      ${G.party()}
+      ${path ? '' : push.banner()}
+      ${path ? G.card(path) : ''}
       ${days <= 7 && days > 0 ? `<div class="note warn banner" style="margin-bottom:12px"><span>${S.rest.plan === 'trial' ? 'التجربة المجانية' : 'اشتراكك'}: باقي <b>${daysText(days)}</b></span>${PAY_BTN}</div>` : ''}
-      ${!active.length ? `<div class="card stack"><h2>ابدأ بإضافة مواد مخزنك</h2><p class="muted" style="margin:0">ضيف المواد بإيدك أو اختار قائمة جاهزة وعدّلها.</p><div class="row2"><button class="btn" data-tpl="مطعم">قائمة مطعم جاهزة</button><button class="btn dark" data-tpl="كافيه">قائمة كافيه جاهزة</button></div><div class="row2"><a class="btn ghost" href="#/import">استيراد من Excel</a><a class="btn ghost" href="#/items">أضيفها بإيدي</a></div></div>` : ''}
-      <div class="hero">
+      ${ready ? `<div class="hero">
         <span class="lbl">قيمة المخزن الحالية تقريباً</span>
         <span class="big num">${money(value)}</span>
         <span class="lbl">${active.length} مادة بالمخزن</span>
@@ -563,24 +565,20 @@ routes.home = () => {
         <a class="action in" href="#/move/in">${I.in}<span>استلام</span></a>
         <a class="action out" href="#/move/out">${I.out}<span>سحب</span></a>
         <a class="action cnt" href="#/count">${I.count}<span>جرد</span></a>
-      </div>
-      <div class="grid2" style="margin-top:12px">
+      </div>` : ''}
+      ${path ? '' : `<div class="grid2" style="margin-top:12px">
         <div class="card stat"><b class="num">${t.out_n}</b><span>عملية سحب اليوم</span></div>
         <div class="card stat"><b class="num">${money(outVal)}</b><span>قيمة المصروف اليوم</span></div>
         <div class="card stat ${low.length ? 'warn' : ''}"><b class="num">${low.length}</b><span>مواد قربت تخلص</span></div>
         <div class="card stat ${t.waste_n ? 'bad' : ''}"><b class="num">${t.waste_n}</b><span>تالف اليوم</span></div>
-      </div>
+      </div>`}
       ${exp ? `<a class="note bad banner" href="#/expiry" style="margin-top:12px;text-decoration:none"><span>⏰ <b>${exp}</b> ${exp > 2 && exp < 11 ? 'مواد' : 'مادة'} صلاحيتها منتهية أو قربت</span><b>شوفها</b></a>` : ''}
-      ${low.length ? `<div class="section-h"><h2>تحتاج طلب من المورد</h2><a href="#/order"><b>سوّي قائمة طلب</b></a></div>
+      ${!path && low.length ? `<div class="section-h"><h2>تحتاج طلب من المورد</h2><a href="#/order"><b>سوّي قائمة طلب</b></a></div>
       <div class="list">${low.slice(0, 6).map(itemRow).join('')}</div>` : ''}
-      <div class="section-h"><h2>آخر التنبيهات</h2><a href="#/alerts">الكل</a></div>
-      <div class="list">${notifs.length ? notifs.map(notifRow).join('') : '<div class="empty">ماكو تنبيهات بعد. أول ما أحد يسحب شي راح يوصلك هنا.</div>'}</div>`;
+      ${notifs.length ? `<div class="section-h"><h2>آخر التنبيهات</h2><a href="#/alerts">الكل</a></div>
+      <div class="list">${notifs.map(notifRow).join('')}</div>` : path ? '' : '<p class="small muted center" style="margin:18px 0 0">ماكو تنبيهات بعد. أول ما أحد يسحب شي راح يوصلك هنا.</p>'}`;
     push.bind();
-    $$('[data-tpl]').forEach(b => b.onclick = () => busy(b, async () => {
-      const list = TEMPLATES[b.dataset.tpl].map(([name, category, unit, min_qty, cost_price, is_critical]) => ({ name, category, unit, min_qty, cost_price, is_critical: !!is_critical }));
-      await API.addItems(rid(), list); toast('انضافت ' + list.length + ' مادة. عدّل الأسعار والكميات حسب مطعمك', 'ok');
-      S.itemsAt = 0; go('#/items');
-    }));
+    G.bind(routes.home);
     bindNotifRows();
   });
 };
@@ -602,20 +600,24 @@ routes.items = () => {
   const rows = () => {
     const q = itemFilter.q.trim();
     const list = S.items.filter(i => !!i.archived === itemFilter.archived && (!itemFilter.cat || i.category === itemFilter.cat) && (!q || i.name.includes(q) || i.category.includes(q)));
-    return list.length ? list.map(itemRow).join('') : `<div class="empty">${S.items.length ? 'ماكو نتائج' : 'ما ضفت مواد بعد. اضغط + حتى تضيف أول مادة.'}</div>`;
+    return list.length ? list.map(itemRow).join('') : `<div class="empty">${S.items.length ? 'ماكو نتائج' : 'ما ضفت مواد بعد'}</div>`;
   };
   return live('items', () => loadItems(true), list => {
     S.items = list;
     PH.load();
     if (document.activeElement?.id === 'q') { $('#il').innerHTML = rows(); return; } // يكتب بالبحث، فما ننزل الكيبورد
     const draw = () => {
+      if (!S.items.length) { // أول مرة: بس طرق الإضافة
+        $('#main').innerHTML = `<div class="card empty">ما ضفت مواد بعد</div>${canWrite() ? '<div class="stack" style="margin-top:12px"><button class="btn block" id="add">ضيف أول مادة</button><a class="btn ghost block" href="#/import">عندي ملف Excel</a></div>' : ''}`;
+        $('#add') && ($('#add').onclick = () => itemForm()); return;
+      }
       const cats = [...new Set(S.items.filter(i => !i.archived).map(i => i.category))];
       $('#main').innerHTML = `
         <div class="stack">
-          <div class="row2"><button class="btn ghost sm" id="iscan">📷 مسح QR</button><a class="btn ghost sm" href="#/labels">🖨️ طباعة ملصقات QR</a></div>
-          <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(itemFilter.q)}" autocomplete="off"></div>
+          <div class="find"><div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(itemFilter.q)}" autocomplete="off"></div><button class="icon-btn" id="iscan" aria-label="مسح QR">${I.qr}</button></div>
           <div class="chips"><button class="chip ${!itemFilter.cat && !itemFilter.archived ? 'on' : ''}" data-cat="">الكل</button>${cats.map(c => `<button class="chip ${itemFilter.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}<button class="chip ${itemFilter.archived ? 'on' : ''}" data-arch="1">المؤرشفة</button></div>
           <div class="list" id="il">${rows()}</div>
+          <a class="btn ghost sm" href="#/labels">🖨️ طباعة ملصقات QR</a>
         </div>
         ${canWrite() ? `<button class="fab" id="add" aria-label="إضافة مادة">${I.plus}</button>` : ''}`;
       $('#q').oninput = e => { itemFilter.q = e.target.value; $('#il').innerHTML = rows(); };
@@ -959,19 +961,16 @@ routes.alerts = () => {
 /* ---------- المزيد ---------- */
 routes.more = () => {
   const days = daysLeft(S.rest);
-  shell('more', `<a class="row card" href="#/pay" style="margin-bottom:12px"><span class="icon-btn" style="border:0;background:var(--bg)">${I.card}</span><div class="main"><b>الاشتراك والدفع</b><span>السعر، والتحويل، وتأكيد الدفع</span></div><span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></a>
-  <div class="list">
-    ${[['suppliers', 'الموردين والفواتير', 'الفواتير والدفعات والديون', I.truck], ['order', 'قائمة الطلب', 'النواقص جاهزة تندز للمورد بالواتساب', I.cart], ['recipes', 'الوصفات وكلفة الأكل', 'شكد تكلفك كل أكلة وشكد تربح منها', I.pot], ['sales', 'المبيعات', 'سجّل شكد بعت، والمكونات تنقص من المخزن', I.sale], ...(S.rest.my_role === 'owner' ? [['profit', 'الربح الصافي', 'ربحك بعد الإيجار والرواتب والغاز', I.net]] : []), ...(S.rests.length > 1 ? [['transfer', 'النقل بين الفروع', 'تنقص من فرع وتنضاف للثاني سوية', I.swap]] : []), ['expiry', 'الصلاحيات', 'شنو منتهي وشنو قرب ينتهي', I.clock],
-      ['count', 'الجرد وكشف النقص', 'شكد لازم يبقى، وشكد موجود فعلاً', I.count], ['import', 'استيراد من Excel', 'ضيف كل موادك من ملف واحد', I.in], ['reports', 'التقارير', 'المصروف والتالف وأكثر المواد', I.chart],
-      ['team', 'الموظفين والمدراء', 'الموظفين ورموزهم، ودعوة مدراء', I.team], ['settings', 'الإعدادات', 'اسم المطعم والدوام والتنبيهات', I.gear]]
-      .map(([k, t, d, ic]) => `<a class="row" href="#/${k}"><span class="icon-btn" style="border:0;background:var(--bg)">${ic}</span><div class="main"><b>${t}</b><span>${d}</span></div></a>`).join('')}
-  </div>
+  shell('more', `<div class="stack"><a class="row card" href="#/help"><span class="icon-btn flat">${I.help}</span><div class="main"><b>شلون أشتغل؟</b><span>شغلك كل يوم، وجواب أسئلتك</span></div></a>
+  <a class="row card" href="#/pay"><span class="icon-btn flat">${I.card}</span><div class="main"><b>الاشتراك والدفع</b><span>السعر، والتحويل، وتأكيد الدفع</span></div><span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></a>
+  ${G.groups()}</div>
   ${S.rests.length > 1 ? `<div class="section-h"><h2>مطاعمي</h2></div><div class="list">${S.rests.map(r => `<button class="row" data-rest="${r.id}"><div class="main"><b>${esc(r.name)}</b><span>كود ${esc(r.code)}</span></div>${r.id === rid() ? '<span class="pill ok">الحالي</span>' : r.is_active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('')}</div>` : ''}
   <div class="stack" style="margin-top:16px">
     <button class="btn ghost block" id="newrest">${I.plus} إضافة مطعم أو فرع ثاني</button>
     <button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button>
     <a class="small muted center" href="#/account" style="padding:10px">حذف حسابي</a>
   </div>`, { title: 'المزيد' });
+  G.bindGroups();
   $$('[data-rest]').forEach(b => b.onclick = () => switchRest(b.dataset.rest));
   $('#out').onclick = ownerLogout;
   $('#newrest').onclick = () => sheet(`<h3>مطعم أو فرع جديد</h3><form class="stack" id="nf"><label class="f">الاسم<input class="input" id="n-name" required maxlength="80"></label><button class="btn block" id="n-go">إنشاء</button></form>`, el => {
@@ -1341,6 +1340,7 @@ async function staffHome(args) {
     const q = sQ.trim();
     const list = S.sItems.filter(i => (!sCat || i.category === sCat) && (!q || i.name.includes(q)));
     $('#main').innerHTML = `<div class="stack">
+      ${G.staffTip()}
       ${MKS.staffInfo() ? `<a class="btn dark block" href="#/s/sale">${I.sale} تسجيل البيع</a>` : ''}
       <button class="btn block scan-big" id="sscan">📷 مسح QR</button>
       <div class="seg">${['out', 'waste', ...(roleIn ? ['in'] : [])].map(t => `<button class="${t} ${sType === t ? 'on' : ''}" data-t="${t}">${TYPE[t].t}</button>`).join('')}</div>
@@ -1353,6 +1353,7 @@ async function staffHome(args) {
     const qi = $('#q'); qi.oninput = () => { sQ = qi.value; const p = qi.selectionStart; drawGrid(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
     $$('[data-i]').forEach(b => b.onclick = () => qtySheet(S.sItems.find(i => i.id === b.dataset.i)));
     $('#sscan').onclick = async () => { const c = await scanBarcode(); if (c) staffCode(c); };
+    G.bindStaffTip();
   };
   const staffCode = c => {
     const it = findByCode(S.sItems, c);
@@ -1516,10 +1517,11 @@ window.MKCounts({ $, $$, S, API, routes, esc, fmt, money, uuid, store, rid, go, 
 /* ================= المصاريف والربح الصافي (profit.js) ================= */
 window.MKProfit({ $, $$, S, API, routes, I, esc, money, uuid, rid, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, saveFile, fileName, isoDay, dayText });
 
-/* ================= النقل بين الفروع (branches.js) وصور المواد (photos.js) والدفع (pay.js) وحذف الحساب (account.js) ================= */
+/* ================= النقل بين الفروع (branches.js) وصور المواد (photos.js) والدفع (pay.js) والشرح (guide.js) وحذف الحساب (account.js) ================= */
 window.MKBranches({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr });
 const PH = window.MKPhotos({ $, $$, S, API, esc, rid, sheet, closeSheet, confirmBox, busy, toast });
 window.MKPay({ $, $$, S, API, routes, I, esc, money, store, rid, shell, confirmBox, busy, toast, failBox, copy, saveFile, qrSvg, qrPng, WHATSAPP, dayText, isoDay, dateStr, daysLeft, daysText });
+const G = window.MKGuide({ $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, TEMPLATES, SUMMARY_HOURS });
 const AC = window.MKAccount({ $, S, API, routes, esc, shell, confirmBox, busy, toast, failBox, dayText, isoDay });
 
 /* ================= التشغيل ================= */

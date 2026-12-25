@@ -320,3 +320,32 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .receipt{display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:12px;border:1px solid var(--line)}
 .receipt.full{max-height:none;width:100%}
 #cl-img{cursor:zoom-in}
+
+/* الشرح وطريق المطعم الجديد (guide.js) */
+.help-btn{font-weight:700;font-size:20px;color:var(--ink)}
+.help-mini{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px;border:1px solid var(--line);background:var(--card);vertical-align:middle}
+.icon-btn.flat{border:0;background:var(--bg)}
+.row.card{padding:13px 14px;background:var(--card);border:1px solid var(--line)}
+.link{background:none;border:0;padding:8px;min-height:44px;color:var(--muted);text-decoration:underline;text-underline-offset:4px;cursor:pointer;justify-self:center;font-size:14px}
+.note .link,.fold p .link{padding:0;min-height:0;color:inherit}
+.note.ok{background:var(--ok-bg)}
+.num-how{gap:12px} .num-how li div{align-self:center} .num-how li div>*{display:inline} .num-how .step-ic{width:32px;height:32px;border-radius:50%;font-weight:700;color:var(--ink);font-size:15px}
+.note .num-how{margin:10px 0 12px;gap:8px} .note .num-how .step-ic{background:var(--card);width:28px;height:28px}
+.path{display:grid;gap:12px;margin-bottom:12px} .path h2{font-size:19px}
+.path .track{height:8px;border-radius:6px;background:var(--line);overflow:hidden} .path .fill{height:100%;border-radius:6px;background:var(--ok);transition:width .3s}
+.path ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.path li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;color:var(--muted)}
+.path li>div>b{font-weight:600;line-height:28px} .path li>div>span{margin-inline-start:8px} .path li p{margin:0 0 10px}
+.path .n{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:14px;font-weight:700}
+.path li.cur{color:var(--ink)} .path li.cur .n{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.path li.ok .n{background:var(--ok-bg);border-color:transparent;color:var(--ok)} .path .n svg{width:16px;height:16px}
+.path .stack{gap:8px} .path .stack .link{justify-self:start;padding-inline:0}
+.path>.link{border-top:1px solid var(--line);justify-self:stretch;padding-top:12px;text-decoration:none}
+.find{display:flex;gap:10px} .find .search{flex:1} .find .icon-btn{width:50px;height:auto;min-height:48px}
+.fold{border-top:1px solid var(--line)} .fold:first-child{border-top:0}
+.fold summary{display:flex;align-items:center;gap:12px;padding:13px 14px;cursor:pointer;list-style:none;min-height:48px} .fold summary::-webkit-details-marker{display:none}
+.fold summary::after{content:'';width:9px;height:9px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);margin-inline-start:auto;flex:none;transition:transform .15s} .fold[open]>summary::after{transform:rotate(-135deg)}
+.fold summary .main{flex:1;display:grid;gap:1px} .fold summary .main span{font-size:13px;color:var(--muted)} .fold summary b{font-weight:600}
+.fold p{margin:0;padding:0 14px 14px;color:var(--muted)} .fold .row.sub{background:var(--bg);padding-inline-start:22px} .fold .row.sub .icon-btn{background:var(--card)}
+.save-bar{position:sticky;bottom:calc(76px + var(--safe-b));padding-top:14px;z-index:2}
+@media (prefers-reduced-motion:reduce){.path .fill,.fold summary::after{transition:none}}
