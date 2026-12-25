@@ -373,11 +373,12 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .land-hero small{font-size:13.5px;color:#aab5cd}
 .land-gift{display:flex;gap:10px;align-items:center;border:1px solid rgba(245,165,36,.55);border-radius:14px;padding:10px 14px;font-size:14.5px}
 .land-gift svg{width:24px;height:24px;flex:none;color:#f5a524}
-.land-pic{justify-self:center;width:min(100%,330px)}
-.land-pic>div{border:8px solid #2b3b5f;border-bottom:0;border-radius:40px 40px 0 0;background:#0c1529;padding:38px 14px 46px;display:grid;gap:30px;justify-items:center}
-.land-pic .num{font-size:58px;line-height:1;font-weight:600}
-.land-notif{width:100%;background:#fff;color:#16181d;border-radius:20px;padding:15px;display:flex;gap:12px;align-items:center;font-size:16px;line-height:1.5;animation:up .5s .25s ease-out backwards}
-.land-notif b{display:block;font-size:18px}
+.land-pic{justify-self:center;width:min(100%,290px)}
+.land-pic>div{border:5px solid rgba(255,255,255,.08);border-bottom:0;border-radius:36px 36px 0 0;background:rgba(255,255,255,.03);padding:26px 12px 30px;display:grid;gap:18px;justify-items:center}
+.land-pic .num{font-size:40px;line-height:1;font-weight:500;color:#9aabcb}
+.land-notif{width:100%;background:#fff;color:#16181d;border-radius:18px;padding:12px 14px;display:flex;gap:10px;align-items:center;font-size:14.5px;line-height:1.45;box-shadow:0 12px 28px rgba(0,0,0,.28);animation:up .5s .25s ease-out backwards}
+.land-notif b{display:block;font-size:16px}
+.land-notif .logo-mark{width:34px;height:34px;font-size:17px;border-radius:10px;flex:none}
 .land-part{display:grid;gap:18px;align-items:center}
 .land-part p{margin:8px 0 0;color:var(--muted);font-size:16.5px;max-width:46ch}
 .land-card{background:var(--info-bg);border-radius:28px;padding:26px 20px;pointer-events:none}
