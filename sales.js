@@ -224,10 +224,10 @@
 
     /* ---------- بيع الموظف برمزه: بدون كلفة ولا ربح ---------- */
     const KEY = 'mk-staff-sales';
-    const staffInfo = () => { const x = store.get(KEY, null); return S.staff && x?.dishes && x.sid === S.staff.sid ? { asks: [], ...x } : null; };
+    const staffInfo = () => { const x = store.get(KEY, null); return S.staff && x?.dishes && x.sid === S.staff.sid ? { asks: [], my_counts: [], ...x } : null; };
     const staffLoad = async () => { const { sid, token } = S.staff, x = await API.staffSales(token); if (S.staff?.sid === sid) store.set(KEY, { ...x, sid }); };
     // waiting: البيع المحفوظ بهذا الموبايل وبعده ما انرسل. send: ترسله أو تحفظه إذا ماكو نت
-    async function staffPage(waiting, send, w) {
+    async function staffPage(waiting, send, w, undo) {
       try { await staffLoad(); } catch (e) { if (e.expired) return window.UI.onExpired(); if (!staffInfo()) { $('#main').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; } }
       if (location.hash !== (w ? '#/s/waste' : '#/s/sale')) return;
       const x = staffInfo(), key = (w ? 'mk-swaste-' : 'mk-ssale-') + S.staff.sid, msg = t => { $('#main').innerHTML = `<div class="card empty">${t}</div>`; };
@@ -238,7 +238,8 @@
       if (!days.some(y => y[0] === d.day)) d.day = days[0][0];
       const dishes = () => x.dishes.filter(r => !r.bad && +d.qty[r.id] > 0).map(r => ({ r, qty: +d.qty[r.id] }));
       const total = () => dishes().reduce((a, { r, qty }) => a + r.sell_price * qty, 0), row = (a, b, c) => `<div class="row" style="cursor:default"><div class="main"><b><span class="day">${dayText(a)}</span></b><span>${esc(b)}</span></div><div class="end">${c}</div></div>`;
-      const mine = [...waiting().map(m => row(m.day, m.name, '<span class="pill warn">بانتظار النت</span>')), ...x.mine.filter(m => !!m.waste === w).map(m => row(m.day, m.text, `${w ? `<b>${esc(m.waste)}</b>` : `<b class="num" ${m.voided ? 'style="text-decoration:line-through;opacity:.6"' : ''}>${money(m.total)}</b>`}${m.voided ? '<span class="pill bad">ملغي</span>' : ''}`))];
+      const x1 = id => `<button type="button" class="btn ghost sm" data-ux="${id}">الغيه</button>`;
+      const mine = [...waiting().map(m => row(m.day, m.name + ' · بانتظار النت', x1(m.client_id))), ...x.mine.filter(m => !!m.waste === w).map(m => row(m.day, m.text, `${w ? `<b>${esc(m.waste)}</b>` : `<b class="num" ${m.voided ? 'style="text-decoration:line-through;opacity:.6"' : ''}>${money(m.total)}</b>`}${m.voided ? '<span class="pill bad">ملغي</span>' : m.undo ? x1(m.id) : ''}`))];
       $('#main').innerHTML = `<form class="stack" id="sf" novalidate>
         <div><div class="seg">${days.map(([k, t]) => `<button type="button" data-day="${k}">${t}</button>`).join('')}</div><p class="small muted center" style="margin:6px 0 0">${w ? 'أكل خربان' : 'بيع'} يوم <span class="day" id="s-day"></span></p></div>
         <div id="s-old"></div>
@@ -246,7 +247,7 @@
         ${w ? chips(d.why) : ''}
         <div id="s-out"></div><div id="s-e"></div>
         <button class="btn block" id="s-go">${w ? 'سجّل الأكل الخربان' : 'سجّل البيع'}</button>
-        <p class="small muted center" style="margin:0">إذا سجلت غلط، بلّغ المدير حتى يلغيه.</p>
+        <p class="small muted center" style="margin:0">إذا سجلت غلط، تگدر تلغيه من جوه خلال 10 دقايق. وبعدها بلّغ المدير.</p>
         ${mine.length ? `<div class="section-h" style="margin:4px 0 0"><h2>${w ? 'آخر أكل خربان سجلته' : 'آخر بيع سجلته'}</h2></div><div class="list">${mine.join('')}</div>` : ''}</form>`;
       const draw = () => {
         const ds = dishes();
@@ -277,6 +278,8 @@
           go('#/s');
         });
       };
+      const again = () => { if (location.hash === (w ? '#/s/waste' : '#/s/sale')) staffPage(waiting, send, w, undo); }, what = w ? 'هذا الأكل الخربان' : 'هذا البيع';
+      $$('[data-ux]').forEach(b => b.onclick = () => undo(b.dataset.ux, what, { then: again }));
       draw();
     }
     return { staffInfo, staffLoad, staffPage };

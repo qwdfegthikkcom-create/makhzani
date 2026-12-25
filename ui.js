@@ -183,9 +183,9 @@ function qrPng(text) {
 function closeSheet() { $('#sheet-root').innerHTML = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
-function confirmBox(text, yes = 'تأكيد', danger = false, more = '') {
+function confirmBox(text, yes = 'تأكيد', danger = false, more = '', no = 'إلغاء') {
   return new Promise(res => {
-    sheet(`<h3>${esc(text)}</h3>${more ? `<p class="muted" style="margin-top:-4px">${esc(more)}</p>` : ''}<div class="row2"><button class="btn ghost" data-v="0">إلغاء</button><button class="btn ${danger ? 'danger' : 'dark'}" data-v="1">${esc(yes)}</button></div>`,
+    sheet(`<h3>${esc(text)}</h3>${more ? `<p class="muted" style="margin-top:-4px">${esc(more)}</p>` : ''}<div class="row2"><button class="btn ghost" data-v="0">${esc(no)}</button><button class="btn ${danger ? 'danger' : 'dark'}" data-v="1">${esc(yes)}</button></div>`,
       el => $$('button', el).forEach(b => b.onclick = () => { closeSheet(); res(b.dataset.v === '1'); }));
   });
 }
@@ -206,7 +206,8 @@ function priceDiff(old, now) {
 function notifRow(n) {
   return `<button class="row ${n.is_read ? '' : 'unread'}" data-n="${n.id}" data-k="${esc(n.kind)}"><span class="dot ${n.severity}"></span><div class="main"><b>${esc(n.title)}</b><span style="white-space:pre-line">${esc(n.body)}</span></div><div class="end"><span class="small muted">${ago(n.created_at)}</span></div></button>`;
 }
-function moveRow(m, clickable) {
+// act: زر يطلع بآخر السطر
+function moveRow(m, clickable, act = '') {
   const fix = m.type === 'adjust' && m.reversal_of;
   const ty = fix ? { t: 'تصحيح', cls: 'mv-adjust' } : (TYPE[m.type] || TYPE.out);
   const q = Math.abs(+m.qty);
@@ -216,7 +217,7 @@ function moveRow(m, clickable) {
   const close = clickable ? '</button>' : '</div>';
   return `${open}<div class="main"><b>${m.items ? esc(m.items.name) + ' · ' : ''}<span class="${ty.cls}">${ty.t}</span>${tag}</b>
     <span>${esc(m.actor_name || '—')}${m.reason && !fix ? ' · ' + esc(m.reason) : ''}${m.note ? ' · ' + esc(m.note) : ''}</span></div>
-    <div class="end"><b class="num ${ty.cls}" ${m.reversed_by ? 'style="text-decoration:line-through;opacity:.6"' : ''}>${sign}${fmt(q)} ${m.items ? `<small>${esc(m.items.unit)}</small>` : ''}</b><span class="small muted">${ago(m.created_at)}</span></div>${close}`;
+    <div class="end"><b class="num ${ty.cls}" ${m.reversed_by ? 'style="text-decoration:line-through;opacity:.6"' : ''}>${sign}${fmt(q)} ${m.items ? `<small>${esc(m.items.unit)}</small>` : ''}</b><span class="small muted">${ago(m.created_at)}</span></div>${act}${close}`;
 }
 
 /* ================= التثبيت وإشعارات الموبايل (Push) ================= */
@@ -320,9 +321,10 @@ function makePush({ flag, save, text, onChange, test }) {
     if (st === 'unsupported') return always ? box('', 'هذا المتصفح ما يدعم الإشعارات. استخدم كروم على الأندرويد أو سفاري على الآيفون (بعد الإضافة للشاشة الرئيسية).') : '';
     return box('warn', `<div class="banner"><span><b>شغّل إشعارات الموبايل</b><br><span class="small">${text.why}</span></span><button type="button" class="btn sm" id="push-on">${I.bell} تشغيل</button></div>`);
   }
-  function bind() {
-    $('#push-on') && ($('#push-on').onclick = () => busy($('#push-on'), async () => { await enable(); onChange(); }));
-    $('#push-test') && ($('#push-test').onclick = () => busy($('#push-test'), async () => {
+  function bind(el = document) {
+    const go = $('#push-on', el), tryIt = $('#push-test', el);
+    go && (go.onclick = () => busy(go, async () => { await enable(); onChange(); }));
+    tryIt && (tryIt.onclick = () => busy(tryIt, async () => {
       if (test) return test();
       (await swReady()).showNotification('📦 تجربة: ' + text.app, { body: text.test, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', dir: 'rtl', lang: 'ar', tag: 'test' });
     }));
@@ -364,7 +366,7 @@ const FEATURES = [
   { k: 'purchases', t: 'الموردين والفواتير', d: 'الفواتير والدفعات والديون', pages: ['suppliers', 'supplier', 'invoice'] },
   { k: 'scan', t: 'قراءة الفاتورة من الصورة', d: 'تكلفك فلوس عن كل فاتورة', pages: [], needs: ['purchases'] },
   { k: 'order', t: 'قائمة الطلب', d: 'النواقص تندز للمورد بالواتساب', pages: ['order'] },
-  { k: 'count', t: 'الجرد وكشف النقص', d: 'مقارنة الموجود بالمفروض', pages: ['count'] },
+  { k: 'count', t: 'الجرد وكشف النقص', d: 'مقارنة الموجود بالمفروض', pages: ['count', 'counted'] },
   { k: 'forecast', t: 'توقع كم يوم تكفي المادة', d: 'يطلع بصفحة المادة وبملخص اليوم', pages: [] },
   { k: 'requests', t: 'طلبات المطبخ', d: 'الموظف يطلب والمدير يوافق', pages: ['requests'] },
   { k: 'photos', t: 'صور المواد', d: 'صورة لكل مادة', pages: [] },

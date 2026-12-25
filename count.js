@@ -38,31 +38,38 @@
     for (let d = after ? next(after) : [...sold].sort()[0]; d && d <= day; d = next(d)) if (!set.has(d)) out.push(d);
     return out;
   }
-  window.MKCount = { due, diff, value, extra, split, streak, steps, gaps };
+  // جرد الموظف إذا وافق المدير: val المعدود، وrest الرصيد بعد حركات ما بعد العد، وd فرقه عن النظام. before: البيع المسجل بعد العد چان قبله (نفس owner_decide_count)
+  const settle = (l, val, before) => { const rest = Math.max(0, r3(+val + +l.moved + (before ? 0 : +l.sold))); return { rest, d: r3(rest - l.stock) }; };
+  window.MKCount = { due, diff, value, extra, split, streak, steps, gaps, settle };
 
   /* ---------- الصفحات ---------- */
   window.MKCounts = function (ctx) {
-    const { on, $, $$, S, API, routes, esc, fmt, money, uuid, store, rid, go, shell, sheet, confirmBox, busy, toast, failBox, canWrite, loadItems, saveFile, fileName, isoDay, dayText, dateStr } = ctx;
+    const { on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, saveFile, fileName, isoDay, dayText, dateStr, ago,
+      MKS, RQ, send, waiting, sync, undo, scanBarcode, findByCode } = ctx;
     const key = () => 'mk-count-' + rid(), num = v => `<span class="num">${v}</span>`, few = a => a.length > 4 ? a.slice(0, 4).join('، ') + ' وغيرها' : a.join('، ');
     const shift = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), dayOf = t => isoDay(new Date(t));
+
+    // بيع اليوم بعده ما مسجل؟ بعد نص الليل وقبل بداية الدوام: اليوم بعده مال أمس
+    async function unsold() {
+      const early = new Date().toTimeString().slice(0, 5) < String(S.rest.work_start).slice(0, 5), day = shift(isoDay(), early ? -1 : 0), sold = await API.soldDays(rid(), shift(day, -7), isoDay());
+      return sold.length > 0 && !sold.some(d => d >= day) ? (early ? 'أمس' : 'اليوم') : '';
+    }
 
     routes.count = async open => {
       if (open) return result(open);
       shell('more', '<div class="empty">لحظة…</div>', { back: '#/more', title: 'جرد المخزن' });
       try {
-        // بعد نص الليل وقبل بداية الدوام: اليوم بعده مال أمس
-        const early = new Date().toTimeString().slice(0, 5) < String(S.rest.work_start).slice(0, 5), day = shift(isoDay(), early ? -1 : 0);
-        const [past, sold] = await Promise.all([API.counts(rid()), API.soldDays(rid(), shift(day, -7), isoDay()), loadItems(true)]);
+        const [past, forgot, asks] = await Promise.all([API.counts(rid()), unsold(), pending(), loadItems(true)]);
         if (location.hash !== '#/count') return; // المستخدم طلع قبل ما تكمل
         const items = S.items.filter(i => !i.archived), draft = store.get(key(), {}), groups = {};
         items.forEach(i => (groups[i.category] = groups[i.category] || []).push(i));
-        const forgot = sold.length > 0 && !sold.some(d => d >= day);
-        $('#main').innerHTML = `<div class="note" style="margin-bottom:12px">عدّ الموجود فعلاً بالمخزن واكتبه. المواد اللي تتركها فارغة ما تنحسب. النظام يطلعلك الناقص وقيمته.</div>
-          ${forgot && canWrite() && on('sales') ? `<div class="note warn banner" style="margin-bottom:12px"><span>بيع ${early ? 'أمس' : 'اليوم'} بعده ما مسجل. إذا بعت، سجّله قبل الجرد حتى ما يطلع نقص مو حقيقي.</span><a class="btn sm" href="#/sale">سجّل البيع</a></div>` : ''}
+        $('#main').innerHTML = `${card(asks)}<div class="note" style="margin-bottom:12px">عدّ الموجود فعلاً بالمخزن واكتبه. المواد اللي تتركها فارغة ما تنحسب. النظام يطلعلك الناقص وقيمته.</div>
+          ${forgot && canWrite() && on('sales') ? `<div class="note warn banner" style="margin-bottom:12px"><span>بيع ${forgot} بعده ما مسجل. إذا بعت، سجّله قبل الجرد حتى ما يطلع نقص مو حقيقي.</span><a class="btn sm" href="#/sale">سجّل البيع</a></div>` : ''}
           <form id="cf">${Object.entries(groups).map(([g, list]) => `<div class="section-h"><h2>${esc(g)}</h2></div><div class="list">${list.map(i => `
             <div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted">بالنظام: ${num(fmt(i.stock))} ${esc(i.unit)}</div></div>
             <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-c="${i.id}" value="${esc(draft[i.id] ?? '')}" placeholder="الموجود" aria-label="الموجود من ${esc(i.name)}"></div>`).join('')}</div>`).join('') || '<div class="empty">ضيف مواد أولاً</div>'}
-          ${items.length && canWrite() ? `<label class="f" style="margin-top:14px">ملاحظة <small>(اختياري)</small><input class="input" id="c-note" maxlength="120"></label><button class="btn block" style="margin-top:14px" id="c-go">حفظ الجرد</button>` : ''}
+          ${items.length && canWrite() ? `<label class="f" style="margin-top:14px">ملاحظة <small>(اختياري)</small><input class="input" id="c-note" maxlength="120"></label><button class="btn block" style="margin-top:14px" id="c-go">حفظ الجرد</button>
+            <p class="small muted center" style="margin:12px 0 0">تريد الموظف يعد بدالك من موبايله؟ افتح <a href="#/team">الموظفين</a>، اضغط على اسمه، وشغّل "يجرد المخزن".</p>` : ''}
           </form>
           ${past.length ? `<div class="section-h"><h2>جرودات سابقة</h2></div><div class="list">${past.map(c => { const s = split(c); return `<a class="row" href="#/count/${c.id}"><div class="main"><b>${dateStr(c.created_at)}</b><span>${esc(c.actor_name)}${c.note ? ' · ' + esc(c.note) : ''}</span></div>
             <div class="end">${s.short.length ? `<b class="num diff-neg">${s.lost ? money(s.lost) : ''}</b><span class="pill bad">${s.short.length} ناقصة</span>` : `<span class="pill ok">ماكو نقص</span>`}</div></a>`; }).join('')}</div>` : ''}`;
@@ -75,7 +82,7 @@
           const minus = lines.find(l => !(l.actual >= 0));
           if (minus) return toast(`الموجود من ${S.items.find(i => i.id === minus.item_id).name} غير صحيح`, 'danger');
           const note = $('#c-note').value.trim();
-          if (!await confirmBox(`حفظ الجرد لـ ${lines.length} مادة؟`, 'حفظ', false, forgot ? `بيع ${early ? 'أمس' : 'اليوم'} بعده ما مسجل، فممكن يطلع نقص مو حقيقي.` : 'الرصيد بالنظام يصير مثل الموجود فعلاً.')) return;
+          if (!await confirmBox(`حفظ الجرد لـ ${lines.length} مادة؟`, 'حفظ', false, forgot ? `بيع ${forgot} بعده ما مسجل، فممكن يطلع نقص مو حقيقي.` : 'الرصيد بالنظام يصير مثل الموجود فعلاً.')) return;
           busy($('#c-go'), async () => {
             // نفس الرقم لنفس الأعداد، حتى إذا انقطع النت الجرد ما ينسجل مرتين
             const now = JSON.stringify([lines, note]);
@@ -138,5 +145,161 @@
         ${d < 0 ? '<p class="small muted" style="margin:0 0 12px">الأسباب المعتادة: بيع أو تالف ما انسجل، أو كمية الوصفة أقل من الحقيقي، أو سرقة.</p>' : ''}
         <a class="btn ghost block" href="#/item/${l.item_id}">شوف حركات المادة</a>`);
     }
+
+    /* ================= الموظف: يعد من موبايله ويدز للمدير ================= */
+    const nItems = RQ.nItems, info = () => MKS.staffInfo(), skey = () => 'mk-scount-' + S.staff.sid, sentKey = () => 'mk-scount-sent-' + S.staff.sid;
+    // المسودة تبقى بالموبايل: at وقت عد كل مادة، حتى السيرفر يحسب اللي تحرك بعدها
+    const draft = () => store.get(skey(), null) || { client_id: uuid(), lines: {} };
+    const STATE = { pending: ['warn', 'ينتظر'], approved: ['ok', 'وافق'], rejected: ['bad', 'انرفض'] };
+    const button = () => {
+      if (!info()?.count) return '';
+      const n = Object.keys(draft().lines).length, wait = info().my_counts.some(c => c.status === 'pending') || waiting().length;
+      return `<a class="btn ghost block" href="#/s/count">${I.count} ${n ? 'كمّل الجرد' : 'الجرد'}${wait ? ' <span class="pill warn">ينتظر</span>' : ''}</a>`;
+    };
+    function drawMine() {
+      const box = $('#sc-mine'); if (!box || !info()) return;
+      const list = info().my_counts, wait = waiting(), n = list.filter(c => c.status === 'pending').length + wait.length;
+      const row = (when, body, end) => `<div class="row" style="cursor:default"><div class="main"><b>${when}</b>${body}</div>${end}</div>`, x = id => `<button type="button" class="btn ghost sm" data-cx="${id}">الغيه</button>`;
+      box.innerHTML = !list.length && !wait.length ? '' : `<div class="list"><details class="fold" ${n || $('details', box)?.open ? 'open' : ''}><summary><div class="main"><b>جرودي</b><span>${n ? 'ينتظر جواب المدير' : `آخر جرد: ${list[0].status === 'approved' ? 'وافق المدير' : 'انرفض'}`}</span></div>${n ? `<span class="pill warn num">${n}</span>` : ''}</summary>
+        ${wait.map(m => row(ago(m.at), `<span>${esc(m.name)} · بانتظار النت</span>`, x(m.client_id))).join('')}
+        ${list.map(c => row(ago(c.at), `<span>${nItems(c.n)}</span>${c.reason ? `<span>المدير: ${esc(c.reason)}</span>` : ''}`, c.status === 'pending' ? x(c.id) : `<span class="pill ${STATE[c.status][0]}">${STATE[c.status][1]}</span>`)).join('')}</details></div>`;
+      $$('[data-cx]', box).forEach(b => b.onclick = async () => {
+        const id = b.dataset.cx, cid = list.find(c => c.id === id)?.client_id || id, sent = store.get(sentKey(), null);
+        if (!await undo(id, 'هذا الجرد', { more: 'المدير بعده ما جاوب عليه. أرقامك ترجعلك حتى تعدلها.' })) return;
+        // الأرقام ترجع، حتى يصلح الغلط وما يعد من جديد
+        if (sent?.client_id === cid && !Object.keys(draft().lines).length) { store.set(skey(), { ...sent, client_id: uuid() }); store.del(sentKey()); }
+        if (location.hash === '#/s/count') staffPage();
+      });
+    }
+    const find = code => {
+      const it = findByCode(S.sItems, code), inp = it && $(`[data-sc="${it.id}"]`);
+      if (!inp) return toast('هذا الكود مو لمادة من هذا المخزن. بلّغ المدير', 'danger');
+      const q = $('#sc-q'); if (q.value) { q.value = ''; q.oninput(); }
+      inp.scrollIntoView({ block: 'center' }); inp.focus(); inp.select();
+    };
+    async function staffPage() {
+      try { await Promise.all([sync(), RQ.refresh()]); } catch (e) { if (e.expired) return window.UI.onExpired(); if (!info() || !S.sItems?.length) { $('#main').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; } }
+      if (location.hash !== '#/s/count' || !S.staff) return;
+      if (!info()?.count) { $('#main').innerHTML = '<div class="card empty">الجرد مو مفتوح إلك. راجع المدير.</div>'; return; }
+      const d = draft(), groups = {}, key = skey(), save = () => Object.keys(d.lines).length || d.note ? store.set(key, d) : store.del(key);
+      Object.keys(d.lines).forEach(id => { if (!S.sItems.some(i => i.id === id)) delete d.lines[id]; });
+      S.sItems.forEach(i => (groups[i.category] = groups[i.category] || []).push(i));
+      const had = Object.values(d.lines), from = had.length && Math.min(...had.map(l => l.at));
+      $('#main').innerHTML = `<div class="stack">
+        <div class="note">عدّ الموجود فعلاً واكتبه. المادة اللي ما عدّيتها اتركها فارغة. من تخلص، دزه للمدير يوافق عليه.</div>
+        <div id="sc-mine"></div>
+        ${had.length ? `<div class="note banner"><span>أرقامك محفوظة من ${ago(from)}: ${nItems(had.length)}</span><button type="button" class="btn ghost sm" id="sc-new">ابدي من جديد</button></div>` : ''}
+        <div class="banner"><div class="search" style="flex:1">${I.search}<input class="input" id="sc-q" placeholder="دوّر على مادة…" autocomplete="off"></div><button type="button" class="btn ghost" id="sc-scan" aria-label="مسح QR">📷</button></div>
+        ${Object.entries(groups).map(([g, list]) => `<section data-g><div class="section-h" style="margin:4px 0 8px"><h2>${esc(g)}</h2></div><div class="list">${list.map(i => `
+          <label class="count-row" data-name="${esc(i.name)}"><div><b>${esc(i.name)}</b><div class="small muted">${esc(i.unit)}</div></div>
+          <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-sc="${i.id}" value="${esc(d.lines[i.id]?.v ?? '')}" placeholder="الموجود"></label>`).join('')}</div></section>`).join('') || '<div class="empty">ماكو مواد</div>'}
+        <div class="empty" id="sc-none" style="display:none">ماكو مادة بهذا الاسم</div>
+        <label class="f">ملاحظة للمدير <small>(اختياري)</small><input class="input" id="sc-n" maxlength="200" value="${esc(d.note || '')}"></label>
+        <div class="save-bar low" id="sc-bar"><button type="button" class="btn block" id="sc-go"></button></div></div>`;
+      const bad = i => i.validity.badInput || (i.value !== '' && !(+i.value >= 0 && +i.value <= 1e7));
+      const count = () => { const n = Object.keys(d.lines).length; $('#sc-bar').style.display = n ? '' : 'none'; $('#sc-go').textContent = `دز الجرد للمدير (${nItems(n)})`; };
+      drawMine(); count();
+      $$('[data-sc]').forEach(i => i.oninput = () => { if (i.value === '' || bad(i)) delete d.lines[i.dataset.sc]; else d.lines[i.dataset.sc] = { v: i.value, at: Date.now() }; save(); count(); });
+      $('#sc-n').oninput = () => { d.note = $('#sc-n').value.trim(); save(); };
+      $('#sc-q').oninput = () => {
+        const q = $('#sc-q').value.trim(); let any = false;
+        $$('[data-g]').forEach(g => { let some = false; $$('[data-name]', g).forEach(r => { const show = r.dataset.name.includes(q); r.style.display = show ? '' : 'none'; some ||= show; }); g.style.display = some ? '' : 'none'; any ||= some; });
+        $('#sc-none').style.display = any || !S.sItems.length ? 'none' : '';
+      };
+      $('#sc-scan').onclick = async () => { const c = await scanBarcode(); if (c) find(c); };
+      $('#sc-new') && ($('#sc-new').onclick = async () => { if (await confirmBox('تمسح الأرقام وتبدي من جديد؟', 'امسحها', true, '', 'لا')) { store.del(key); staffPage(); } });
+      $('#sc-go').onclick = async () => {
+        const wrong = $$('[data-sc]').find(bad);
+        if (wrong) { $('#sc-q').value = ''; $('#sc-q').oninput(); wrong.focus(); return toast('هذا الرقم غير صحيح', 'danger'); }
+        const lines = Object.entries(d.lines).map(([item_id, l]) => ({ item_id, actual: +l.v, at: l.at })), rest = S.sItems.length - lines.length;
+        if (!await confirmBox(`تدز جرد ${nItems(lines.length)} للمدير؟`, 'دزه', false, rest ? `${nItems(rest)} ما عدّيتها، تبقى مثل ما هي.` : 'عدّيت كل المواد 👌')) return;
+        busy($('#sc-go'), async () => {
+          const r = await send({ client_id: d.client_id, type: 'count', lines, note: d.note, at: Date.now(), name: `جرد ${nItems(lines.length)}`, sid: S.staff.sid, who: S.staff.name });
+          store.set(sentKey(), d); store.del(key);
+          toast(r === 'sent' ? 'وصل جردك للمدير ✓ يوصلك جوابه' : r === 'busy' ? 'السيرفر مشغول — انحفظ الجرد وراح ينرسل تلقائياً' : 'ماكو إنترنت — انحفظ الجرد وراح ينرسل أول ما يرجع النت', r === 'sent' ? 'ok' : '');
+          go('#/s');
+        });
+      };
+    }
+
+    /* ================= المدير: يشوف جرد الموظف ويوافق ================= */
+    const pending = async () => !on('count') ? [] : API.staffCounts(rid()).catch(() => []);
+    const card = list => !list?.length ? '' : `<a class="note warn banner" href="#/counted${list.length === 1 ? '/' + list[0].id : ''}" style="margin-bottom:12px;text-decoration:none"><span><b>📋 ${list.length === 1 ? `${esc(list[0].actor_name)} كمّل جرد` : `${list.length === 2 ? 'جردين' : list.length + ' جرودات'} من الموظفين`}</b><br>ينتظر موافقتك</span><b>شوف</b></a>`;
+    const SKIP = { gone: 'انحذفت من المخزن', unit: 'تغيرت وحدتها بعد العد', counted: 'انجردت مرة ثانية بعد هذا العد' };
+    let kept = {}; // تعديلات المدير على الجرد المفتوح، حتى ما تضيع إذا طلع ورجع: { id, vals, before }
+
+    routes.counted = async id => {
+      shell('home', '<div class="empty">لحظة…</div>', { back: '#/home', title: 'جرد الموظف' });
+      try {
+        if (!id) {
+          const list = await API.staffCounts(rid());
+          if (location.hash !== '#/counted') return;
+          if (list.length === 1) return location.replace('#/counted/' + list[0].id);
+          $('#main').innerHTML = list.length ? `<div class="list">${list.map(c => `<a class="row" href="#/counted/${c.id}"><div class="main"><b>${esc(c.actor_name)}</b><span>${ago(c.created_at)}</span></div><span class="pill warn">ينتظرك</span></a>`).join('')}</div>`
+            : '<div class="stack"><div class="card empty">ماكو جرد ينتظر موافقتك 👌</div><a class="btn ghost block" href="#/count">شوف الجرودات السابقة</a></div>';
+          return;
+        }
+        const [c, forgot] = await Promise.all([API.staffCountOf(id), unsold(), loadItems(true)]);
+        if (location.hash !== '#/counted/' + id) return;
+        if (c.status !== 'pending') {
+          if (c.count_id) return location.replace('#/count/' + c.count_id);
+          $('#main').innerHTML = `<div class="card empty">${c.status === 'rejected' ? `${esc(c.decided_by || 'المدير')} رفض هذا الجرد${c.reason ? `: ${esc(c.reason)}` : ''}` : 'هذا الجرد انحسم من قبل'}</div>`; return;
+        }
+        if (kept.id !== id) kept = { id, vals: {}, before: null };
+        const w = canWrite(), live = c.lines.filter(l => !l.skip), out = c.lines.filter(l => l.skip), n = v => num(fmt(v)), who = esc(c.actor_name);
+        const cost = l => itemCost(S.items.find(i => i.id === l.item_id)), val = l => kept.vals[l.item_id] ?? +l.actual, st = l => settle(l, val(l), kept.before);
+        const asksSold = live.some(l => r3(l.sold));
+        const sub = l => {
+          if (val(l) === '') return '<span class="muted">ما تنحسب بهذا الجرد</span>';
+          const { rest, d } = st(l), mv = r3(rest - val(l)), v = Math.abs(d) * cost(l);
+          return `${mv ? `<span class="muted">بعد العد ${mv < 0 ? 'نقص' : 'زاد'} ${n(Math.abs(mv))}، فالموجود ${n(rest)}</span><br>` : ''}<span class="muted">بالنظام ${n(l.stock)} ${esc(l.unit)}</span> · ${d ? `<b class="${d < 0 ? 'diff-neg' : 'diff-pos'}">${d < 0 ? 'ناقص' : 'زايد'} ${n(Math.abs(d))}</b>${v ? ` <span class="muted">(${num(money(v))})</span>` : ''}` : '<span class="muted">مطابق</span>'}`;
+        };
+        const row = l => `<label class="count-row"><div><b>${esc(l.name)}</b><div class="small" data-sub="${l.item_id}">${sub(l)}</div></div><input class="input num" type="number" inputmode="decimal" min="0" step="any" data-v="${l.item_id}" value="${esc(val(l))}" placeholder="—" ${w ? '' : 'disabled'} aria-label="اللي عدّه من ${esc(l.name)}"></label>`;
+        const hero = () => {
+          const a = live.filter(l => val(l) !== '').map(l => ({ l, d: st(l).d })), lost = a.filter(x => x.d < 0), sum = lost.reduce((s, x) => s - x.d * cost(x.l), 0);
+          return `<span class="lbl">${who} · ${ago(c.created_at)}</span><span class="big">${sum ? num(money(sum)) : lost.length ? `${num(lost.length)} ناقصة` : 'ماكو نقص 👌'}</span>
+            <span class="lbl">${sum ? 'قيمة النقص · ' : ''}${[[sum ? lost.length : 0, 'ناقصة'], [a.filter(x => x.d > 0).length, 'زايدة'], [a.filter(x => !x.d).length, 'مطابقة']].filter(x => x[0]).map(x => `${num(x[0])} ${x[1]}`).join(' · ')}</span>`;
+        };
+        const draw = () => {
+          const by = (a, b) => Math.abs(st(b).d) * cost(b) - Math.abs(st(a).d) * cost(a) || Math.abs(st(b).d) - Math.abs(st(a).d);
+          const off = live.filter(l => val(l) === '' || st(l).d).sort((a, b) => val(a) === '' ? 1 : val(b) === '' ? -1 : by(a, b)), same = live.filter(l => !off.includes(l));
+          $('#main').innerHTML = `<div class="stack">
+            <div class="hero" id="cd-h">${hero()}</div>
+            ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
+            ${forgot && w && on('sales') ? `<div class="note warn banner"><span>بيع ${forgot} بعده ما مسجل. إذا بعت، سجّله أول حتى ما يطلع نقص مو حقيقي.</span><a class="btn sm" href="#/sale">سجّل البيع</a></div>` : ''}
+            ${asksSold && w ? `<section class="card stack" id="cd-q"><b>انسجل بيع بعد ما عدّ ${who}. هذا البيع چان قبل العد لو بعده؟</b><div class="seg"><button type="button" data-b="1">قبل العد</button><button type="button" data-b="0">بعد العد</button></div><span class="small muted">حتى ما تنقص مواده مرتين.</span></section>` : ''}
+            ${w && live.length ? `<div class="note">الأرقام بالمربعات هي اللي عدّها ${who}. تگدر تصلح أي رقم، أو تمسحه حتى ما تنحسب المادة.</div>` : ''}
+            ${off.length ? `<div class="section-h" style="margin:4px 0 0"><h2>تختلف عن النظام (${off.length})</h2></div><div class="list">${off.map(row).join('')}</div>` : ''}
+            ${same.length ? `<div class="list"><details class="fold" ${off.length ? '' : 'open'}><summary><div class="main"><b>مطابقة للنظام</b></div><span class="pill ok num">${same.length}</span></summary>${same.map(row).join('')}</details></div>` : ''}
+            ${out.length ? `<div class="section-h" style="margin:4px 0 0"><h2>ما تنحسب</h2></div><div class="list">${out.map(l => `<div class="row" style="cursor:default"><div class="main"><b>${esc(l.name)}</b><span>عدّها ${n(l.actual)} ${esc(l.unit)} · ${SKIP[l.skip]}</span></div></div>`).join('')}</div>` : ''}
+            ${w ? `<div class="save-bar low"><div class="row2">${live.length ? '<button type="button" class="btn" id="cd-y">وافق واحفظ</button>' : ''}<button type="button" class="btn ghost" id="cd-n">ارفض</button></div></div>` : ''}</div>`;
+          $$('[data-b]').forEach(b => { const on = kept.before === (b.dataset.b === '1'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.onclick = () => { kept.before = b.dataset.b === '1'; draw(); }; });
+          $$('[data-v]').forEach(i => i.oninput = () => {
+            const l = live.find(x => x.item_id === i.dataset.v);
+            if (i.validity.badInput || +i.value < 0) return;
+            kept.vals[l.item_id] = i.value; $(`[data-sub="${l.item_id}"]`).innerHTML = sub(l); $('#cd-h').innerHTML = hero();
+          });
+          const fail = e => { toast(e.message, 'danger'); if (/انحسم|غير موجود/.test(e.message) && location.hash === '#/counted/' + id) routes.counted(id); };
+          $('#cd-n') && ($('#cd-n').onclick = () => RQ.refuse(`ترفض جرد ${c.actor_name}؟`, async why => {
+            try { await API.decideCount(id, false, null, why); } catch (e) { closeSheet(); return fail(e); }
+            kept = {}; closeSheet(); toast('انرفض الجرد، والموظف يوصله جوابك', 'ok'); go('#/home');
+          }));
+          $('#cd-y') && ($('#cd-y').onclick = async () => {
+            const wrong = $$('[data-v]').find(i => i.validity.badInput || +i.value < 0 || +i.value > 1e7);
+            if (wrong) { wrong.closest('details')?.setAttribute('open', ''); wrong.focus(); return toast('هذا الرقم غير صحيح', 'danger'); }
+            if (asksSold && kept.before === null) { $('#cd-q').scrollIntoView({ block: 'center' }); return toast('اختار أول: البيع چان قبل العد لو بعده؟', 'danger'); }
+            const lines = live.map(l => ({ item_id: l.item_id, actual: val(l) === '' ? null : +val(l) })), k = lines.filter(l => l.actual !== null).length;
+            if (!k) return toast('ما بقت مادة تنحسب. اكتب رقم لمادة وحدة، أو ارفض الجرد', 'danger');
+            if (!await confirmBox(`توافق على جرد ${nItems(k)}؟`, 'وافق', false, 'الرصيد بالنظام يصير مثل الموجود فعلاً.')) return;
+            busy($('#cd-y'), async () => {
+              let res; try { res = await API.decideCount(id, true, lines, null, kept.before); } catch (e) { return fail(e); }
+              kept = {}; S.itemsAt = 0; toast('انحفظ الجرد ✓', 'ok'); go('#/count/' + res);
+            });
+          });
+        };
+        draw();
+      } catch (e) { failBox(e); }
+    };
+    return { button, drawMine, find, staffPage, pending, card };
   };
 })();

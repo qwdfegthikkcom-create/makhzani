@@ -66,7 +66,7 @@ self.makhzaniSW = ({ prefix, version, shell, other, sums = {} }) => {
       requireInteraction: d.severity === 'danger',
       vibrate: d.severity === 'danger' ? [300, 120, 300, 120, 300] : [150],
       data: { url: d.url || './#/alerts' },
-    }));
+    }).then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then(list => list.filter(c => mine(c.url)).forEach(c => c.postMessage({ type: 'push' }))));
   });
 
   self.addEventListener('notificationclick', e => {

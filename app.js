@@ -464,7 +464,7 @@ function onLiveNotification(n) {
   S.itemsAt = 0;
   if (n.kind === 'subscription') syncRest(true).then(() => { if (location.hash === '#/pay') render(); }); // الإدارة حسمت الدفع، فيشتغل هسه بدون إعادة فتح
   const h = location.hash;
-  if (h.startsWith('#/alerts') || h.startsWith('#/home') || h === '' || h === '#/' || (h === '#/requests' && n.kind === 'request' && !RQ.editing())) render();
+  if (h.startsWith('#/alerts') || h.startsWith('#/home') || h === '' || h === '#/' || (h === '#/requests' && n.kind === 'request' && !RQ.editing()) || (h === '#/counted' && n.kind === 'staff_count')) render();
 }
 
 // التجربة مرة وحدة لكل حساب، فالمطعم الجديد ممكن يحتاج تفعيل
@@ -576,9 +576,9 @@ function failBox(e) { const m = $('#main'); if (m) { m.innerHTML = `<div class="
 routes.home = () => {
   shell('home', '<div class="empty">لحظة…</div>');
   return live('home', async () => {
-    const [items, rep, notifs, start, asks] = await Promise.all([loadItems(true), API.report(rid(), startOf('today')), API.notifications(rid(), 6), G.load(), RQ.pending()]);
-    return { items, rep, notifs, start, asks, day: isoDay() };
-  }, ({ items, rep, notifs, start, asks, day }) => {
+    const [items, rep, notifs, start, asks, counts] = await Promise.all([loadItems(true), API.report(rid(), startOf('today')), API.notifications(rid(), 6), G.load(), RQ.pending(), CN.pending()]);
+    return { items, rep, notifs, start, asks, counts, day: isoDay() };
+  }, ({ items, rep, notifs, start, asks, counts, day }) => {
     if (day !== isoDay()) rep = { totals: { out_n: 0, out_v: 0, waste_n: 0, waste_v: 0 } }; // أرقام البارحة ما تطلع على إنها اليوم
     PH.load();
     const active = items.filter(i => !i.archived);
@@ -590,7 +590,7 @@ routes.home = () => {
     const sells = on('sales') && items.some(i => i.sale_deduct !== null); // سجّل بيع من قبل، فزر البيع يطلع بالرئيسية
     const path = G.state(start, active), ready = !path || active.some(i => +i.stock > 0); // المطعم الجديد: خطواته بس، وبعد ما يكتب الموجود تطلع القيمة والأزرار
     $('#main').innerHTML = `
-      ${RQ.card(asks)}
+      ${RQ.card(asks)}${CN.card(counts)}
       ${G.party()}
       ${path ? '' : push.banner()}
       ${path ? G.card(path) : ''}
@@ -631,6 +631,7 @@ function bindNotifRows() {
   $$('[data-n]').forEach(b => b.onclick = async () => {
     const read = b.classList.contains('unread') && (b.classList.remove('unread'), API.markRead(rid(), b.dataset.n).catch(() => {}).then(refreshUnread));
     if (b.dataset.k === 'request') return go('#/requests');
+    if (b.dataset.k === 'staff_count') return go('#/counted');
     if (b.dataset.k === 'chat') return go('#/chat');
     await read;
   });
@@ -996,8 +997,8 @@ routes.log = async () => {
 /* ---------- التنبيهات ---------- */
 routes.alerts = () => {
   shell('alerts', '<div class="empty">لحظة…</div>', { title: 'التنبيهات' });
-  return live('notes', async () => { const [list, asks] = await Promise.all([API.notifications(rid(), 60), RQ.pending()]); return { list, asks }; }, ({ list, asks }) => {
-    $('#main').innerHTML = `${RQ.card(asks)}${push.banner(true)}
+  return live('notes', async () => { const [list, asks, counts] = await Promise.all([API.notifications(rid(), 60), RQ.pending(), CN.pending()]); return { list, asks, counts }; }, ({ list, asks, counts }) => {
+    $('#main').innerHTML = `${RQ.card(asks)}${CN.card(counts)}${push.banner(true)}
       <div class="section-h" style="margin-top:6px"><h2>${list.filter(n => !n.is_read).length} غير مقروءة</h2>${list.some(n => !n.is_read) ? '<button class="btn ghost sm" id="all">تعليم الكل كمقروء</button>' : ''}</div>
       <div class="list">${list.length ? list.map(notifRow).join('') : '<div class="empty">ماكو تنبيهات بعد</div>'}</div>`;
     push.bind(); bindNotifRows();
@@ -1109,7 +1110,7 @@ routes.team = async () => {
         <span class="muted small">جرّبها من موبايلك بدون ما تطلع من حسابك. اختار الاسم واكتب رمزه، ومن تضغط خروج ترجع لحسابك.</span>
       </div>
       <div class="section-h"><h2>الموظفين (${list.length})</h2></div>
-      <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.can_sell && on('sales') ? ' · يسجل البيع' : ''}${s.must_ask && on('requests') ? ' · يطلب موافقة' : ''}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
+      <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.can_sell && on('sales') ? ' · يسجل البيع' : ''}${s.must_ask && on('requests') ? ' · يطلب موافقة' : ''}${s.can_count && on('count') ? ' · يجرد' : ''}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
       <div class="section-h"><h2>المدراء (${mems.length})</h2>${isOwner && canWrite() ? '<button class="btn ghost sm" id="inv">+ دعوة مدير</button>' : ''}</div>
       <div class="list">${mems.map(m => `<div class="row" style="cursor:default"><span class="icon-btn" style="border:0;background:var(--bg)">${I.shield}</span><div class="main"><b>${esc(m.display_name)}</b><span dir="ltr" style="text-align:right">${esc(m.email)}</span></div>${m.role === 'owner' ? '<span class="pill ok">صاحب المطعم</span>' : isOwner ? `<button class="btn ghost sm" data-rm="${m.user_id}">شيل</button>` : '<span class="pill">مدير</span>'}</div>`).join('')}</div>
       <p class="small muted">المدير يشوف كلشي ويوصله الإشعارات مثلك، بس ما يگدر يضيف أو يشيل مدراء.</p>
@@ -1140,6 +1141,7 @@ function staffForm(s = {}) {
       <label class="f">الصلاحية<select class="input" id="s-role"><option value="worker">موظف — سحب وتالف فقط</option><option value="storekeeper" ${s.role === 'storekeeper' ? 'selected' : ''}>أمين مخزن — سحب واستلام</option></select></label>
       ${on('sales') ? `<label class="switch"><span><b>يسجل البيع</b><br><small class="muted">يكتب شكد انباع من كل أكلة. يشوف سعر البيع بس، وما يشوف الكلفة والربح</small></span><input type="checkbox" id="s-sell" ${s.can_sell ? 'checked' : ''}></label>` : ''}
       ${on('requests') ? `<label class="switch"><span><b>يطلب موافقة قبل ما يسحب</b><br><small class="muted">يدزلك طلب بالمواد، وتوافق أو ترفض من موبايلك. وما تنقص من المخزن إلا بعد موافقتك</small></span><input type="checkbox" id="s-ask" ${s.must_ask ? 'checked' : ''}></label>` : ''}
+      ${on('count') ? `<label class="switch"><span><b>يجرد المخزن</b><br><small class="muted">يعد المواد ويكتبها من موبايله. وما يتغير شي بالمخزن إلا بعد موافقتك</small></span><input type="checkbox" id="s-cnt" ${s.can_count ? 'checked' : ''}></label>` : ''}
       <label class="f">${isNew ? 'الرمز السري' : 'رمز سري جديد'} <small>(4 إلى 6 أرقام، مو سهل مثل 1234${isNew ? '' : '، اتركه فارغ إذا ما تريد تغيره'})</small><input class="input num" id="s-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></label>
       ${!isNew ? `<label class="switch"><span><b>الحساب فعّال</b><br><small class="muted">إذا طفيته الموظف ما يگدر يدخل</small></span><input type="checkbox" id="s-act" ${s.active ? 'checked' : ''}></label>` : ''}
       <div id="s-err"></div>
@@ -1152,9 +1154,9 @@ function staffForm(s = {}) {
       if (name.length < 2) return err('اكتب اسم الموظف');
       if ((isNew || pin) && !/^\d{4,6}$/.test(pin)) return err('الرمز لازم 4 إلى 6 أرقام');
       // الميزة الموقوفة ما يطلع زرها، فاختياره القديم يبقى
-      const sell = $('#s-sell')?.checked ?? !!s.can_sell, ask = $('#s-ask')?.checked ?? !!s.must_ask;
+      const sell = $('#s-sell')?.checked ?? !!s.can_sell, ask = $('#s-ask')?.checked ?? !!s.must_ask, count = $('#s-cnt')?.checked ?? !!s.can_count;
       busy($('#s-go'), async () => {
-        await API.saveStaff(rid(), { id: s.id, name, role: $('#s-role').value, pin: pin || null, active: isNew ? true : $('#s-act').checked, can_sell: sell, must_ask: ask });
+        await API.saveStaff(rid(), { id: s.id, name, role: $('#s-role').value, pin: pin || null, active: isNew ? true : $('#s-act').checked, can_sell: sell, must_ask: ask, can_count: count });
         closeSheet(); toast(isNew ? `انضاف ${name}. بلّغه برمزه وكود المطعم ${S.rest.code}` : 'انحفظ ✓', 'ok');
         // أول ما تنفتح الصلاحية، المدير يحدد المواد اللي تنقص ويه بيع الموظف
         if (sell && !s.can_sell && on('sales')) go('#/deduct'); else routes.team();
@@ -1365,25 +1367,35 @@ async function staffLogin(codeArg) {
   };
   if (code.length === 6) pickName(); else drawCode();
 }
+// السيرفر يمسح جهاز الموظف من الإشعارات ويه جلسته، فهنا ننسى حالته بس
+function staffLeft() { PH.clear(); store.del('mk-push-on-s-' + S.staff.sid); lastMove = null; }
 function staffExpired() {
-  PH.clear(); store.del('mk-staff'); store.del('mk-staff-sales'); S.staff = null; S.mode = null;
+  if (!S.staff) return;
+  staffLeft(); store.del('mk-staff'); store.del('mk-staff-sales'); S.staff = null; S.mode = null;
   toast('انتهت الجلسة أو انوقف حسابك، سجّل دخول من جديد', 'danger');
   go('#/staff-login');
 }
-let sType = 'out', sCat = '', sQ = '';
+let sType = 'out', sCat = '', sQ = '', lastMove = null;
+const staffPush = makePush({
+  flag: () => 'mk-push-on-s-' + S.staff.sid, save: s => API.staffPushOn(S.staff.token, s), onChange: () => redrawStaff(),
+  text: { app: 'مخزني', why: 'حتى يوصلك جواب المدير على طلبك وجردك', test: 'هيج راح يوصلك جواب المدير ✓', done: 'تمام! جواب المدير راح يوصل لهذا الموبايل' },
+});
+const canHear = () => { const x = MKS.staffInfo(); return !!(x?.ask || x?.count); }; // اللي ما يدز شي للمدير ما يجيه جواب
+const redrawStaff = () => { if (S.staff && ($('.tiles') || $('#sc-mine')) && document.activeElement?.id !== 'q') staffHome.redraw?.(); };
 async function staffHome(args) {
   const sub = args[0];
   const roleIn = S.staff.role === 'storekeeper';
-  if (sub === 'sale' || sub === 'waste') {
-    const w = sub === 'waste';
-    wedgeFn = null; staffHome.redraw = null;
+  if (['sale', 'waste', 'count'].includes(sub)) {
+    const w = sub === 'waste', count = sub === 'count';
+    wedgeFn = count ? c => { if (S.mode === 'staff' && !$('.backdrop')) CN.find(c); } : null; staffHome.redraw = count ? CN.drawMine : null;
     $('#app').innerHTML = `<div class="shell" style="padding-bottom:calc(30px + var(--safe-b))">
-      <header class="topbar"><a class="icon-btn" href="#/s" aria-label="رجوع">${I.back}</a><div class="title"><b>${w ? 'أكل خربان' : 'تسجيل البيع'}</b><span>${esc(S.staff.name)}</span></div></header>
+      <header class="topbar"><a class="icon-btn" href="#/s" aria-label="رجوع">${I.back}</a><div class="title"><b>${count ? 'الجرد' : w ? 'أكل خربان' : 'تسجيل البيع'}</b><span>${esc(S.staff.name)}</span></div></header>
       <div id="qbar"></div><main id="main"><div class="empty">لحظة…</div></main></div>`;
     window.scrollTo(0, 0); queueBar();
     await flushQueue();
     if (!S.staff) return;
-    return MKS.staffPage(() => myQueue().filter(m => m.type === 'sale' && !!m.waste === w), sendOrQueue, w);
+    if (count) return CN.staffPage();
+    return MKS.staffPage(() => myQueue().filter(m => m.type === 'sale' && !!m.waste === w), sendOrQueue, w, undo);
   }
   if (!roleIn && sType === 'in') sType = 'out';
   $('#app').innerHTML = `<div class="shell" style="padding-bottom:calc(30px + var(--safe-b))">
@@ -1396,24 +1408,29 @@ async function staffHome(args) {
     if (!S.staff) return;
     const n = myQueue().length;
     if (!await confirmBox(n ? `عندك ${n} حركة بعدها ما انرسلت. تبقى محفوظة بهذا الموبايل وتنرسل لما تدخل إنت من جديد. تطلع؟` : 'تسجيل خروج؟', 'خروج', !!n)) return;
-    PH.clear(); API.staffLogout(S.staff.token); ['mk-staff', 'mk-staff-items', 'mk-staff-sales'].forEach(store.del); S.staff = null; S.mode = null;
+    staffLeft(); API.staffLogout(S.staff.token); ['mk-staff', 'mk-staff-items', 'mk-staff-sales'].forEach(store.del); S.staff = null; S.mode = null;
     try { if (await API.session()) { history.replaceState(null, '', location.pathname + '#/home'); return await startOwner(); } } catch { /* ignore */ }
     go('#/staff-login');
   };
   $('#recent').onclick = staffRecent;
   queueBar();
   // نجيب المواد (أو نستخدم المحفوظة إذا ماكو نت)
-  try { await Promise.all([syncStaffItems(), RQ.refresh().catch(() => {})]); if (!S.staff || /^#\/s\/(sale|waste)$/.test(location.hash)) return; }
+  try { await Promise.all([syncStaffItems(), RQ.refresh().catch(() => {})]); if (!S.staff || /^#\/s\/(sale|waste|count)$/.test(location.hash)) return; }
   catch (e) { if (e.expired) return staffExpired(); if (!store.get('mk-staff-items', []).length) { $('#main').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; } }
   refreshStaffStock();
+  if (canHear() && staffPush.token !== S.staff.token) { staffPush.token = S.staff.token; staffPush.sync().then(redrawStaff); }
   const drawGrid = () => {
     const cats = [...new Set(S.sItems.map(i => i.category))];
     const q = sQ.trim();
     const list = S.sItems.filter(i => (!sCat || i.category === sCat) && (!q || i.name.includes(q)));
     const info = MKS.staffInfo(), ask = sType === 'out' && RQ.asks(), box = ask ? RQ.basket() : {};
+    const hide = 'mk-push-no-' + S.staff.sid, bell = canHear() && !G.staffTip() && ['off', 'install'].includes(staffPush.state()) && !store.get(hide, false), left = lastMove ? lastMove.at + 6e5 - Date.now() : 0;
+    const top = [info?.can ? `<a class="btn dark block" href="#/s/sale">${I.sale} تسجيل البيع</a>` : '', CN.button()].filter(Boolean);
     $('#main').innerHTML = `<div class="stack">
       ${G.staffTip()}
-      ${info?.can ? `<a class="btn dark block" href="#/s/sale">${I.sale} تسجيل البيع</a>` : ''}
+      ${left > 0 ? `<div class="note ok banner" id="ub"><span>آخر شي سجلته:<br><b>${esc(lastMove.text)}</b></span><button type="button" class="btn ghost sm">الغيه</button></div>` : ''}
+      ${bell ? `<div id="sp">${staffPush.banner().replace('margin-bottom:12px', '')}<button type="button" class="link" id="sp-no">مو هسه</button></div>` : ''}
+      ${top.length > 1 ? `<div class="row2">${top.join('')}</div>` : top.join('')}
       <button class="btn block scan-big" id="sscan">📷 مسح QR</button>
       <div class="seg">${['out', 'waste', ...(roleIn ? ['in'] : [])].map(t => `<button class="${t} ${sType === t ? 'on' : ''}" data-t="${t}">${t === 'out' && RQ.asks() ? 'طلب' : TYPE[t].t}</button>`).join('')}</div>
       ${ask ? RQ.mine() : ''}
@@ -1424,6 +1441,8 @@ async function staffHome(args) {
       ${ask ? RQ.bar() : ''}
     </div>`;
     RQ.bind();
+    if (left > 0) { const u = $('#ub'); $('button', u).onclick = () => undo(lastMove.id, lastMove.text); setTimeout(() => u.remove(), left); }
+    if (bell) { staffPush.bind($('#sp')); $('#sp-no').onclick = () => { store.set(hide, true); $('#sp').remove(); }; }
     $$('[data-t]').forEach(b => b.onclick = () => { sType = b.dataset.t; drawGrid(); });
     $$('[data-c]').forEach(b => b.onclick = () => { sCat = b.dataset.c; drawGrid(); });
     const qi = $('#q'); qi.oninput = () => { sQ = qi.value; const p = qi.selectionStart; drawGrid(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
@@ -1479,6 +1498,7 @@ function qtySheet(it, init) {
       try {
         const r = await sendOrQueue(m);
         closeSheet();
+        if (r !== 'asked') lastMove = { id: m.client_id, text: mText(m), at: Date.now() };
         if (r === 'sent') { toast(`انسجل ✓ ${mText(m)}`, 'ok'); if (navigator.vibrate) navigator.vibrate(60); }
         else if (r === 'asked') toast('المدير خلى سحبك بموافقته. وصله طلبك، انتظر جوابه', '');
         else toast(r === 'busy' ? 'السيرفر مشغول — انحفظت وراح تنرسل تلقائياً' : 'ماكو إنترنت — انحفظت وراح تنرسل أول ما يرجع النت', '');
@@ -1490,8 +1510,8 @@ function qtySheet(it, init) {
     };
   });
 }
-const mText = m => m.type === 'sale' ? `${m.waste ? 'أكل خربان' : 'بيع'} ${m.name}` : m.type === 'ask' ? `طلب ${m.name}` : `${TYPE[m.type].t} ${fmt(m.qty)} ${m.unit} ${m.name}`;
-const sendMove = (token, m, late) => m.type === 'sale' ? API.staffSale(token, m, late) : m.type === 'ask' ? API.staffRequest(token, m) : API.staffMove(token, late ? { ...m, note: 'انسجلت بدون إنترنت ' + dateStr(m.at) } : m);
+const mText = m => m.type === 'count' ? m.name : m.type === 'sale' ? `${m.waste ? 'أكل خربان' : 'بيع'} ${m.name}` : m.type === 'ask' ? `طلب ${m.name}` : `${TYPE[m.type].t} ${fmt(m.qty)} ${m.unit} ${m.name}`;
+const sendMove = (token, m, late) => m.type === 'sale' ? API.staffSale(token, m, late) : m.type === 'ask' ? API.staffRequest(token, m) : m.type === 'count' ? API.staffCount(token, m) : API.staffMove(token, late ? { ...m, note: 'انسجلت بدون إنترنت ' + dateStr(m.at) } : m);
 // ترسل الحركة أو تحفظها إذا ماكو نت. ترجع sent أو asked (صارت طلب موافقة) أو busy أو offline، وترمي الخطأ إذا السيرفر رفضها
 async function sendOrQueue(m) {
   let r = 'sent';
@@ -1502,13 +1522,43 @@ async function sendOrQueue(m) {
   }
   catch (e) {
     if (e.expired || !(e.network || e.server || !navigator.onLine)) throw e;
-    S.queue.push(m); store.set('mk-queue', S.queue); queueBar(); r = e.server ? 'busy' : 'offline';
+    m.maybe = navigator.onLine; S.queue.push(m); store.set('mk-queue', S.queue); queueBar(); r = e.server ? 'busy' : 'offline';
   }
   refreshStaffStock();
   return r;
 }
+// الموظف يلغي شي سجله: المحفوظ بالموبايل ينشال، والواصل يرجعه السيرفر (staff_undo). id: رقم السيرفر أو client_id
+// maybe: النت انقطع وقت الإرسال، فممكن السيرفر سجلها وما وصلنا جوابه. ترجع true إذا انلغى
+async function undo(id, what, { more, then, no } = {}) {
+  const held = () => S.queue.find(m => m.client_id === id), keep = q => { S.queue = q; store.set('mk-queue', q); queueBar(); };
+  if (!await confirmBox(`تلغي ${what}؟`, 'إي، الغيه', true, held() ? 'بعده محفوظ بموبايلك وما وصل للسيرفر.' : more || 'الكمية ترجع للمخزن، والمدير يوصله خبر.', 'لا')) { no?.(); return false; }
+  let ok = false;
+  try {
+    await flushing;
+    if (!S.staff) return false;
+    const m = held();
+    if (m) keep(S.queue.filter(x => x !== m));
+    if (!m || m.maybe) {
+      try { await API.staffUndo(S.staff.token, id); }
+      catch (e) {
+        if (m && (e.network || e.server)) keep([...S.queue, m]);
+        if (!(m && /ما لگينا/.test(e.message))) throw e;
+      }
+    }
+    ok = true; if (lastMove?.id === id) lastMove = null;
+    toast('انلغى ✓', 'ok');
+  } catch (e) {
+    if (e.expired) { staffExpired(); return false; }
+    toast(e.network ? 'ماكو إنترنت. الغيه من يرجع النت' : e.message, 'danger');
+  }
+  await Promise.all([syncStaffItems(), RQ.refresh()]).catch(() => {});
+  if (!S.staff) return ok;
+  refreshStaffStock(); redrawStaff(); then?.();
+  return ok;
+}
 async function staffRecent() {
-  sheet(`<h3>آخر حركاتي</h3><div id="fl"></div><div id="rl"><div class="empty">لحظة…</div></div>`);
+  sheet(`<h3>آخر حركاتي</h3>${canHear() ? `<div id="rp">${staffPush.banner(true)}</div>` : ''}<div id="fl"></div><div id="rl"><div class="empty">لحظة…</div></div>`);
+  $('#rp') && staffPush.bind($('#rp'));
   const mineF = S.failed.filter(isMine);
   if (mineF.length) {
     $('#fl').innerHTML = `<div class="note bad" style="margin-bottom:10px"><b>حركات ما انقبلت.</b> صححها وسجلها من جديد أو بلّغ المدير.</div><div class="list" style="margin-bottom:14px">${mineF.map(m => `<div class="row" style="cursor:default"><div class="main"><b>${esc(mText(m))}</b><span>${dateStr(m.at)} · ${esc(m.error)}</span></div><button class="btn ghost sm" data-retry="${m.client_id}">أعد</button><button class="btn ghost sm" data-drop="${m.client_id}" aria-label="حذف">✕</button></div>`).join('')}</div>`;
@@ -1518,10 +1568,11 @@ async function staffRecent() {
   }
   try {
     const list = await API.staffRecent(S.staff.token);
-    const own = m => m.type === 'sale' || m.type === 'ask', wait = myQueue(), sales = wait.filter(own);
-    const q = wait.filter(m => !own(m)).map(m => ({ item_name: m.name, unit: m.unit, type: m.type, qty: m.type === 'in' ? m.qty : -m.qty, reason: (m.reason ? m.reason + ' · ' : '') + 'بانتظار الإنترنت', created_at: m.at }));
+    const own = m => ['sale', 'ask', 'count'].includes(m.type), wait = myQueue(), sales = wait.filter(own), un = id => `<button type="button" class="btn ghost sm" data-un="${id}">الغيه</button>`;
+    const q = wait.filter(m => !own(m)).map(m => ({ item_name: m.name, unit: m.unit, type: m.type, qty: m.type === 'in' ? m.qty : -m.qty, reason: (m.reason ? m.reason + ' · ' : '') + 'بانتظار الإنترنت', created_at: m.at, undo: true, id: m.client_id }));
     const rows = [...q, ...list];
-    $('#rl') && ($('#rl').innerHTML = `<div class="list">${sales.map(m => `<div class="row" style="cursor:default"><div class="main"><b>${esc(mText(m))}</b><span>${dateStr(m.at)} · بانتظار الإنترنت</span></div></div>`).join('')}${rows.length || sales.length ? rows.map(m => moveRow({ ...m, items: { name: m.item_name, unit: m.unit }, actor_name: '' })).join('') : '<div class="empty">ماكو حركات بعد</div>'}</div>`);
+    $('#rl') && ($('#rl').innerHTML = `<div class="list">${sales.map(m => `<div class="row" style="cursor:default"><div class="main"><b>${esc(mText(m))}</b><span>${dateStr(m.at)} · بانتظار الإنترنت</span></div>${un(m.client_id)}</div>`).join('')}${rows.length || sales.length ? rows.map(m => moveRow({ ...m, items: { name: m.item_name, unit: m.unit }, actor_name: '' }, false, m.undo ? un(m.id) : '')).join('') : '<div class="empty">ماكو حركات بعد</div>'}</div>${list.length ? '<p class="small muted" style="margin:10px 0 0">إذا سجلت غلط، تگدر تلغيه خلال 10 دقايق. وبعدها بلّغ المدير.</p>' : ''}`);
+    $$('#rl [data-un]').forEach(b => b.onclick = () => { const m = rows.find(x => x.id === b.dataset.un) || sales.find(x => x.client_id === b.dataset.un); undo(b.dataset.un, m.item_name ? `${TYPE[m.type].t} ${fmt(Math.abs(m.qty))} ${m.unit} ${m.item_name}` : mText(m), { then: staffRecent, no: staffRecent }); });
   } catch (e) { $('#rl') && ($('#rl').innerHTML = `<div class="err">${esc(e.message)}</div>`); }
 }
 // كل حركة محفوظة تنرسل بجلسة الموظف اللي سجّلها فقط
@@ -1563,11 +1614,12 @@ async function sendQueue() {
     const late = Date.now() - m.at > 120000;
     try {
       const x = await sendMove(token, m, late);
-      done++; if (x?.request || m.type === 'ask') asked = true; else bumpStock(m);
+      done++; if (x?.request || m.type === 'ask' || m.type === 'count') asked = true; else bumpStock(m);
       sold ||= m.type === 'sale';
     } catch (e) {
+      if (e.network || e.server) { m.maybe = true; store.set('mk-queue', S.queue); } // تبقى بالانتظار ونحاول بعدين
       if (e.network) break;
-      if (e.server) continue; // تبقى بالانتظار ونحاول بعدين
+      if (e.server) continue;
       if (e.expired) { staffExpired(); break; }
       bad++; S.failed.push({ ...m, error: e.message }); store.set('mk-failed', S.failed);
       toast(`ما انقبلت حركة ${m.name}: ${e.message}`, 'danger');
@@ -1577,9 +1629,9 @@ async function sendQueue() {
   if (done && !myQueue().length) toast('انرسلت كل الحركات المحفوظة ✓', 'ok');
   if (asked) RQ.refresh().then(RQ.redraw).catch(() => {});
   // الموبايل ما يعرف مكونات البيع، فالأرصدة لازم تجي من السيرفر
-  if (sold) setTimeout(() => S.staff && syncStaffItems().then(() => { refreshStaffStock(); if ($('.tiles') && document.activeElement?.id !== 'q') staffHome.redraw(); }).catch(() => {}));
+  if (sold) setTimeout(() => S.staff && syncStaffItems().then(() => { refreshStaffStock(); redrawStaff(); }).catch(() => {}));
   // الحركة المرفوضة ترجع كميتها للشاشة
-  if (bad && S.staff) { refreshStaffStock(); if ($('.tiles') && document.activeElement?.id !== 'q') staffHome.redraw(); }
+  if (bad && S.staff) { refreshStaffStock(); redrawStaff(); }
 }
 window.addEventListener('online', () => { queueBar(); flushQueue(); });
 window.addEventListener('offline', queueBar);
@@ -1599,10 +1651,11 @@ const MKS = window.MKSales({ $, $$, S, API, routes, I, esc, fmt, money, uuid, st
 /* ================= طلبات المطبخ (requests.js) ================= */
 const RQ = window.MKRequests({ on, $, $$, S, API, routes, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, beep, failBox, canWrite, loadItems, dateStr, ago: UI.ago,
   MKS, send: sendOrQueue, waiting: () => myQueue().filter(m => m.type === 'ask'),
-  sync: () => syncStaffItems().then(refreshStaffStock), redraw: () => { if ($('.tiles') && document.activeElement?.id !== 'q') staffHome.redraw(); } });
+  sync: () => syncStaffItems().then(refreshStaffStock), redraw: redrawStaff, undo });
 
 /* ================= الجرد وكشف النقص (count.js) ================= */
-window.MKCounts({ on, $, $$, S, API, routes, esc, fmt, money, uuid, store, rid, go, shell, sheet, confirmBox, busy, toast, failBox, canWrite, loadItems, saveFile, fileName, isoDay, dayText, dateStr });
+const CN = window.MKCounts({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, saveFile, fileName, isoDay, dayText, dateStr, ago: UI.ago,
+  MKS, RQ, send: sendOrQueue, waiting: () => myQueue().filter(m => m.type === 'count'), sync: () => syncStaffItems().then(refreshStaffStock), undo, scanBarcode, findByCode });
 
 /* ================= المصاريف والربح الصافي (profit.js) ================= */
 window.MKProfit({ $, $$, S, API, routes, I, esc, money, uuid, rid, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, saveFile, fileName, isoDay, dayText });
@@ -1655,7 +1708,7 @@ async function boot() {
   else if (!started && store.get('mk-rests', null)) { sessionLost(); history.replaceState(null, '', location.pathname + '#/login'); }
   if (!started) render();
 }
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'open' && e.data.url) location.hash = e.data.url.split('#')[1] || '/alerts'; });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'open' && e.data.url) location.hash = e.data.url.split('#')[1] || '/alerts'; else if (e.data?.type === 'push') RQ.poll(); });
 UI.onExpired = staffExpired;
 boot();
 })();

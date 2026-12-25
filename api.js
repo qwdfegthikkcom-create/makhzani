@@ -263,6 +263,11 @@
     },
     async decideRequest(id, yes, lines, reason) { ok(await sb.rpc('owner_decide_request', { p_id: id, p_ok: yes, p_lines: lines || null, p_reason: reason || null })); },
 
+    /* ===== جرد الموظف: ينتظر موافقة المدير ===== */
+    async staffCounts(rid) { return ok(await sb.from('staff_counts').select('id, actor_name, created_at').eq('restaurant_id', rid).eq('status', 'pending').order('created_at').limit(50)); },
+    async staffCountOf(id) { return ok(await sb.rpc('owner_staff_count', { p_id: id })); }, // كل مادة: actual, stock, moved, sold, skip
+    async decideCount(id, yes, lines, reason, soldBefore) { return ok(await sb.rpc('owner_decide_count', { p_id: id, p_ok: yes, p_lines: lines || null, p_reason: reason || null, p_sold_before: !!soldBefore })); },
+
     /* ===== الفروع ===== */
     async branches(from, to) { return ok(await sb.rpc('owner_branches', { p_from: from, p_to: to })); }, // الفترة بنفس الشهر
     async transfers(rid, limit = 60) {
@@ -290,12 +295,12 @@
     async deleteExpense(id, month) { ok(await sb.rpc('owner_delete_expense', { p_id: id, p_month: month })); },
 
     async staff(rid) {
-      return ok(await sb.from('staff').select('id, name, role, active, can_sell, must_ask, locked_until, created_at').eq('restaurant_id', rid).order('created_at'));
+      return ok(await sb.from('staff').select('id, name, role, active, can_sell, must_ask, can_count, locked_until, created_at').eq('restaurant_id', rid).order('created_at'));
     },
     async saveStaff(rid, s) {
       return ok(await sb.rpc('owner_save_staff', {
         p_restaurant_id: rid, p_staff_id: s.id || null, p_name: s.name, p_role: s.role,
-        p_pin: s.pin || null, p_active: s.active !== false, p_can_sell: !!s.can_sell, p_must_ask: !!s.must_ask,
+        p_pin: s.pin || null, p_active: s.active !== false, p_can_sell: !!s.can_sell, p_must_ask: !!s.must_ask, p_can_count: !!s.can_count,
       }));
     },
     async stockCount(rid, lines, note, clientId) { return ok(await sb.rpc('owner_stock_count', { p_restaurant_id: rid, p_lines: lines, p_note: note || null, p_client_id: clientId })); },
@@ -429,6 +434,12 @@
       }));
     },
     async staffRequest(token, m) { return ok(await sb.rpc('staff_request', { p_token: token, p_lines: m.lines, p_note: m.note || null, p_client_id: m.client_id })); },
+    // ago: كم ثانية مرت من عد كل مادة، فساعة الموبايل الغلط ما تأثر
+    async staffCount(token, m) {
+      return ok(await sb.rpc('staff_count', { p_token: token, p_lines: m.lines.map(l => ({ item_id: l.item_id, actual: l.actual, ago: Math.max(0, Math.round((Date.now() - l.at) / 1000)) })), p_note: m.note || null, p_client_id: m.client_id }));
+    },
+    async staffUndo(token, id) { ok(await sb.rpc('staff_undo', { p_token: token, p_id: id })); },
+    async staffPushOn(token, s) { ok(await sb.rpc('staff_push_on', { p_token: token, p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth })); },
     async staffRecent(token) { return ok(await sb.rpc('staff_recent', { p_token: token })); },
     async staffLogout(token) { try { await sb.rpc('staff_logout', { p_token: token }); } catch (e) { /* ignore */ } },
   };

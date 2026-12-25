@@ -1,7 +1,7 @@
 /* مخزني — طلبات المطبخ: الموظف يجمع المواد ويدز طلب، والمدير يوافق أو يرفض. المخزن ينقص بالسيرفر وقت الموافقة (owner_decide_request) */
 window.MKRequests = function (ctx) {
   'use strict';
-  const { on, $, $$, S, API, routes, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, beep, failBox, canWrite, loadItems, dateStr, ago, MKS, send, waiting, sync, redraw } = ctx;
+  const { on, $, $$, S, API, routes, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, beep, failBox, canWrite, loadItems, dateStr, ago, MKS, send, waiting, sync, redraw, undo } = ctx;
   const nItems = n => n === 1 ? 'مادة وحدة' : n === 2 ? 'مادتين' : n + (n < 11 ? ' مواد' : ' مادة');
   // given: الكمية اللي وافق عليها المدير، تنكتب بعد الموافقة بس
   const lineText = l => l.given === undefined || +l.given === +l.qty ? `${l.name} ${fmt(l.qty)} ${l.unit}` : +l.given ? `${l.name} ${fmt(l.given)} من ${fmt(l.qty)} ${l.unit}` : `${l.name} (ما وافق عليها)`;
@@ -27,12 +27,13 @@ window.MKRequests = function (ctx) {
     if (!list.length && !wait.length) return '';
     const row = (when, body, end) => `<div class="row" style="cursor:default"><div class="main"><b>${when}</b>${body}</div>${end}</div>`;
     return `<div class="list"><details class="fold" id="rq-mine" ${open ? 'open' : ''}><summary><div class="main"><b>طلباتي</b><span>${n ? 'ينتظر جواب المدير' : `آخر طلب: ${list[0].status === 'approved' ? 'وافق المدير' : 'انرفض'}`}</span></div>${n ? `<span class="pill warn num">${n}</span>` : ''}</summary>
-      ${wait.map(m => row(ago(m.at), `<span>${esc(m.name)}</span>`, '<span class="pill warn">بانتظار النت</span>')).join('')}
-      ${list.map(q => row(ago(q.at), `<span>${esc(text(q))}</span>${q.reason ? `<span>المدير: ${esc(q.reason)}</span>` : ''}`, pill(q))).join('')}</details></div>`;
+      ${wait.map(m => row(ago(m.at), `<span>${esc(m.name)}</span><span>بانتظار النت</span>`, `<button type="button" class="btn ghost sm" data-ua="${m.client_id}">الغيه</button>`)).join('')}
+      ${list.map(q => row(ago(q.at), `<span>${esc(text(q))}</span>${q.reason ? `<span>المدير: ${esc(q.reason)}</span>` : ''}`, q.status === 'pending' ? `<button type="button" class="btn ghost sm" data-ua="${q.id}">الغيه</button>` : pill(q))).join('')}</details></div>`;
   }
   function bind() {
     $('#rq-mine')?.addEventListener('toggle', e => { open = e.target.open; });
     $('#rq-go') && ($('#rq-go').onclick = review);
+    $$('#rq-mine [data-ua]').forEach(b => b.onclick = () => undo(b.dataset.ua, 'هذا الطلب', { more: 'المدير بعده ما جاوب عليه.' }));
   }
   function review() {
     const d = draft(), list = picked();
@@ -56,15 +57,16 @@ window.MKRequests = function (ctx) {
       });
     });
   }
-  // يجيب صلاحيات الموظف وطلباته، وينبهه إذا المدير جاوب على طلب چان ينتظر
+  // يجيب صلاحيات الموظف وطلباته وجروده، وينبهه إذا المدير جاوب على شي چان ينتظر
+  const all = () => [...(info()?.asks || []), ...(info()?.my_counts || [])], waits = () => all().filter(q => q.status === 'pending');
   async function refresh() {
-    const sid = S.staff.sid, was = (info()?.asks || []).filter(q => q.status === 'pending').map(q => q.id);
+    const sid = S.staff.sid, was = waits().map(q => q.id);
     await MKS.staffLoad();
     if (S.staff?.sid !== sid) return;
-    const done = (info()?.asks || []).filter(q => q.status !== 'pending' && was.includes(q.id));
+    const done = all().filter(q => q.status !== 'pending' && was.includes(q.id));
     for (const q of done) {
-      const yes = q.status === 'approved';
-      toast(yes ? text(q) : (q.reason || text(q)), yes ? 'ok' : 'danger', yes ? 'وافق المدير على طلبك ✓' : 'المدير رفض طلبك');
+      const yes = q.status === 'approved', what = q.lines ? 'طلبك' : 'جردك', body = q.lines ? text(q) : yes ? `انحفظ جرد ${nItems(q.n)}` : 'عدّ من جديد';
+      toast(yes ? body : (q.reason || body), yes ? 'ok' : 'danger', yes ? `وافق المدير على ${what} ✓` : `المدير رفض ${what}`);
       beep(yes ? 'warning' : 'danger');
     }
     if (done.some(q => q.status === 'approved')) await sync();
@@ -72,7 +74,7 @@ window.MKRequests = function (ctx) {
   }
   // طول ما اكو طلب ينتظر نسأل كل نص دقيقة، وأول ما يرجع يفتح التطبيق
   const poll = () => {
-    if (S.mode !== 'staff' || !S.staff || document.hidden || !navigator.onLine || !(info()?.asks || []).some(q => q.status === 'pending')) return;
+    if (S.mode !== 'staff' || !S.staff || document.hidden || !navigator.onLine || !waits().length) return;
     refresh().then(ch => ch && redraw(), e => { if (e.expired) window.UI.onExpired(); });
   };
   setInterval(poll, 30000);
@@ -81,6 +83,10 @@ window.MKRequests = function (ctx) {
   /* ================= المدير ================= */
   const pending = async () => !on('requests') ? [] : API.requests(rid(), { status: 'pending', limit: 100 }).catch(() => []);
   const card = list => !list?.length ? '' : `<a class="note warn banner" href="#/requests" style="margin-bottom:12px;text-decoration:none"><span><b>🙋 ${list.length === 1 ? `${esc(list[0].actor_name)} يطلب مواد` : `${list.length === 2 ? 'طلبين' : list.length + ' طلبات'} من المطبخ`}</b><br>${esc(list.length === 1 ? text(list[0]) : [...new Set(list.map(q => q.actor_name))].join('، '))}</span><b>شوف</b></a>`;
+  // رفض الموظف مع سبب اختياري، للطلب وللجرد
+  const refuse = (title, done) => sheet(`<h3>${esc(title)}</h3><form class="stack" id="rj"><label class="f">السبب <small>(اختياري، يشوفه الموظف)</small><input class="input" id="rj-r" maxlength="200"></label><button class="btn danger block" id="rj-go">ارفض</button></form>`, el => {
+    $('#rj', el).onsubmit = e => { e.preventDefault(); busy($('#rj-go', el), () => done($('#rj-r', el).value.trim())); };
+  });
   const editing = () => /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') || !!$('.backdrop');
   let edits = {}; // الكميات اللي غيرها المدير وبعده ما وافق: طلب ← مادة ← كمية
 
@@ -103,7 +109,7 @@ window.MKRequests = function (ctx) {
       const again = () => { if (/^#\/requests/.test(location.hash)) routes.requests(); };
       $$('[data-q]').forEach(box => {
         const q = wait.find(x => x.id === box.dataset.q);
-        const fail = async e => { toast(e.message, 'danger'); if (/انحسم/.test(e.message)) again(); };
+        const fail = async e => { toast(e.message, 'danger'); if (/انحسم|غير موجود/.test(e.message)) again(); };
         $$('[data-l]', box).forEach(i => i.oninput = () => { (edits[q.id] ||= {})[i.dataset.l] = i.value; $(`[data-sub="${i.dataset.l}"]`, box).innerHTML = sub(q, q.lines.find(l => l.item_id === i.dataset.l)); });
         $('[data-yes]', box) && ($('[data-yes]', box).onclick = e => {
           const bad = $$('[data-l]', box).find(i => i.validity.badInput || !(+i.value >= 0));
@@ -120,11 +126,9 @@ window.MKRequests = function (ctx) {
             <p class="small muted" style="margin:12px 0">إذا وافقت يصير الرصيد بالسالب. يمكن اكو بضاعة وصلت وما انسجلت.</p>
             <div class="row2"><button type="button" class="btn" data-fix>أعدّل الكمية</button><button type="button" class="btn ghost" data-over>وافق على كلها</button></div>`, el => { $('[data-fix]', el).onclick = closeSheet; $('[data-over]', el).onclick = x => yes(x.target); });
         });
-        $('[data-no]', box) && ($('[data-no]', box).onclick = () => sheet(`<h3>ترفض طلب ${esc(q.actor_name)}؟</h3><form class="stack" id="rj"><label class="f">السبب <small>(اختياري، يشوفه الموظف)</small><input class="input" id="rj-r" maxlength="200"></label><button class="btn danger block" id="rj-go">ارفض الطلب</button></form>`, el => {
-          $('#rj', el).onsubmit = e => { e.preventDefault(); busy($('#rj-go', el), async () => {
-            try { await API.decideRequest(q.id, false, null, $('#rj-r', el).value.trim()); } catch (x) { closeSheet(); return fail(x); }
-            delete edits[q.id]; closeSheet(); toast('انرفض الطلب، والموظف يوصله جوابك', 'ok'); again();
-          }); };
+        $('[data-no]', box) && ($('[data-no]', box).onclick = () => refuse(`ترفض طلب ${q.actor_name}؟`, async why => {
+          try { await API.decideRequest(q.id, false, null, why); } catch (x) { closeSheet(); return fail(x); }
+          delete edits[q.id]; closeSheet(); toast('انرفض الطلب، والموظف يوصله جوابك', 'ok'); again();
         }));
       });
       $$('[data-old]').forEach(b => b.onclick = () => detail(old.find(q => q.id === b.dataset.old)));
@@ -137,5 +141,5 @@ window.MKRequests = function (ctx) {
       ${row('وقت الطلب', `<span class="num">${dateStr(q.created_at)}</span>`)}${row(q.status === 'approved' ? 'وافق' : 'رفض', `${esc(q.decided_by || 'المدير')} · <span class="num">${dateStr(q.decided_at)}</span>`)}${q.note ? row('ملاحظة الموظف', esc(q.note)) : ''}${q.reason ? row('السبب', esc(q.reason)) : ''}</div>
       ${q.status === 'approved' ? '<p class="small muted" style="margin:12px 0 0">إذا اكو غلط، ألغي حركة المادة من السجل.</p>' : ''}`);
   }
-  return { asks, basket, put, bar, mine, bind, refresh, redraw, pending, card, editing };
+  return { asks, basket, put, bar, mine, bind, refresh, redraw, pending, card, editing, nItems, refuse, poll };
 };
