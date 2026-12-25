@@ -2,3 +2,13 @@
 /*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
+
+# بدون no-transform تضيف Cloudflare سكربت عدّاد زوار للصفحات
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/panel/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/privacy
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/terms
+  Cache-Control: public, max-age=0, must-revalidate, no-transform

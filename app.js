@@ -3,7 +3,7 @@
 'use strict';
 
 /* ================= أدوات ================= */
-const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, installCard, latin, phoneNo, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
+const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, installCard, latin, phoneNo, emailError, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
 
 function startOf(period) {
@@ -204,7 +204,7 @@ function codeScreen() {
       <button class="btn block" id="otp-go">تأكيد</button>
       <button type="button" class="btn ghost block" id="resend"></button>
     </form>
-    <p class="muted small center" style="margin-top:18px">ما وصل؟ شوف مجلد الرسائل المزعجة (Spam).${rec ? '' : '<br>إذا عندك حساب من قبل بهذا الإيميل، ارجع واختار "نسيت كلمة السر".'}</p>
+    <p class="muted small center" style="margin-top:18px">ما وصل؟ شوف مجلد الرسائل المزعجة (Spam).<br>الإيميل بيه غلط؟ ارجع وصلّحه.${rec ? '' : '<br>إذا عندك حساب من قبل بهذا الإيميل، ارجع واختار "نسيت كلمة السر".'}</p>
   </div>`;
   const inp = $('#otp'), btn = $('#otp-go'), re = $('#resend');
   const err = m => { $('#otp-e').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
@@ -273,6 +273,7 @@ function ownerAuth(mode) {
     e.preventDefault();
     const email = $('#a-email').value.trim();
     if (!email) return err('اكتب إيميلك أولاً وبعدين اضغط نسيت كلمة السر');
+    if (emailError(email)) return err(emailError(email));
     await busy(null, async () => { await API.resetPassword(email); askCode(email, 'recovery'); });
   });
   $('#f').onsubmit = async e => {
@@ -281,7 +282,8 @@ function ownerAuth(mode) {
     const phone = sign && !inv ? phoneNo($('#a-phone').value) : '';
     if (sign && !inv && $('#a-rest').value.trim().length < 2) return err('اكتب اسم المطعم');
     if (sign && !inv && !phone) return err(PHONE_BAD);
-    if (!/^\S+@\S+\.\S+$/.test(email)) return err('اكتب إيميل صحيح');
+    const badMail = sign ? emailError(email) : /^\S+@\S+\.\S+$/.test(email) ? '' : 'اكتب إيميل صحيح'; // بالدخول ما نمنع حساب قديم
+    if (badMail) return err(badMail);
     if (sign && pass.length < 8) return err('كلمة السر لازم 8 أحرف أو أكثر');
     if (!pass) return err('اكتب كلمة السر');
     if (sign && !inv) store.set('mk-pending-rest', { name: $('#a-rest').value.trim(), owner: 'المدير', phone });

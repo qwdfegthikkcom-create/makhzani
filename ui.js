@@ -25,6 +25,23 @@ function phoneNo(s) {
   const d = latin(s).replace(/[^\d+]/g, '').replace(/^(\+|00)?9640?/, '0').replace(/^(7\d{9})$/, '0$1');
   return /^07\d{9}$/.test(d) || (!/^07/.test(d) && /^\+?\d{10,15}$/.test(d)) ? d : '';
 }
+// الإيميل الغلط يرجّعه Google لإيميل مخزني، وصاحبه ما يوصله الرمز. فنگوله قبل الإرسال. فارغ إذا الإيميل زين
+const MAIL_TYPOS = {
+  'gmail.com': /^((gmial|gmai|gmil|gmal|gamil|gnail|gmaill|gmaii|ggmail|gemail)\.com|gmail\.(co|con|cm|cmo|om|comm|vom|cim))$/,
+  'hotmail.com': /^((hotmial|hotmai|hotmil|hotmal|hotmaill|homail)\.com|hotmail\.(co|con|cm|cmo|comm))$/,
+  'yahoo.com': /^((yaho|yahooo|yhoo|yahho)\.com|yahoo\.(con|cm|cmo|comm))$/,
+  'outlook.com': /^((outlok|outloo|oulook|outllok)\.com|outlook\.(co|con|cm|cmo|comm))$/,
+  'icloud.com': /^((iclod|icoud|icluod|iclould)\.com|icloud\.(co|con|cm|cmo|comm))$/,
+};
+function emailError(v) {
+  if (!v) return 'اكتب إيميلك';
+  const [, name, host] = String(v).toLowerCase().match(/^([a-z0-9._%+'-]+)@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/) || [];
+  if (!host || /^\.|\.\.|\.$/.test(name)) return 'الإيميل مكتوب غلط. اكتبه بدون فراغات ولا رموز، مثل name@gmail.com';
+  const right = Object.keys(MAIL_TYPOS).find(k => MAIL_TYPOS[k].test(host));
+  if (right) return `تقصد \u2068${name}@${right}\u2069؟ صلّح الإيميل`;
+  if (host === 'gmail.com' && !/^[a-z0-9.]+(\+.*)?$/.test(name)) return 'هذا مو إيميل Gmail صحيح. إيميلات Gmail بيها أحرف إنگليزية وأرقام ونقاط بس';
+  return '';
+}
 const waLink = (phone, text) => `https://wa.me/${phone.replace(/^0(?=7\d{9}$)/, '964').replace(/\D/g, '')}${text ? '?text=' + encodeURIComponent(text) : ''}`;
 
 function ago(ts) {
@@ -311,6 +328,6 @@ function makePush({ flag, save, text, onChange, test }) {
   return { banner, bind, sync, off };
 }
 
-const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, latin, phoneNo, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
+const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, latin, phoneNo, emailError, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
 window.UI = UI;
 })();
