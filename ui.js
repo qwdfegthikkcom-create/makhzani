@@ -90,6 +90,7 @@ const I = {
   pot: svg('<path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M2 10h20M9 3v3M15 3v3"/>'),
   swap: svg('<path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/>'),
   card: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'),
+  hand: svg('<path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5v-6a1.5 1.5 0 0 1 3 0V11M14 10.5v-4a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7c-2.6 0-4-1.2-5.3-3.4L2.9 14a1.5 1.5 0 0 1 2.6-1.5L8 15"/>'),
   net: svg('<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l12-4v4M16 13.5h.01"/>'),
   sale: svg('<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
   gift: svg('<path d="M4 11v10h16V11M2 7h20v4H2zM12 7v14"/><path d="M12 7S10.5 2 7.5 2.5 6.5 7 12 7ZM12 7s1.5-5 4.5-4.5S17.5 7 12 7Z"/>'),
@@ -202,7 +203,7 @@ function priceDiff(old, now) {
   return Math.abs(d) < 1 ? '' : `<b class="num ${d > 0 ? 'diff-neg' : 'diff-pos'}">${d > 0 ? '▲' : '▼'} ${Math.round(Math.abs(d))}%</b>`;
 }
 function notifRow(n) {
-  return `<button class="row ${n.is_read ? '' : 'unread'}" data-n="${n.id}"><span class="dot ${n.severity}"></span><div class="main"><b>${esc(n.title)}</b><span style="white-space:pre-line">${esc(n.body)}</span></div><div class="end"><span class="small muted">${ago(n.created_at)}</span></div></button>`;
+  return `<button class="row ${n.is_read ? '' : 'unread'}" data-n="${n.id}" data-k="${esc(n.kind)}"><span class="dot ${n.severity}"></span><div class="main"><b>${esc(n.title)}</b><span style="white-space:pre-line">${esc(n.body)}</span></div><div class="end"><span class="small muted">${ago(n.created_at)}</span></div></button>`;
 }
 function moveRow(m, clickable) {
   const fix = m.type === 'adjust' && m.reversal_of;

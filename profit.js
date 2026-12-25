@@ -9,7 +9,7 @@
   // أسطر الحساب بالترتيب، ومجموعها يساوي الصافي بالضبط
   const lines = p => [
     ['المبيعات', p.sales], ['كلفة المكونات', -p.cost],
-    ['بيع كلفته ناقصة', -p.part, few(p.part_names)], ['التالف', -p.waste], ['سحب خارج البيع', -p.other, few(p.other_names)],
+    ['بيع كلفته ناقصة', -p.part, few(p.part_names)], ['التالف', -p.waste, p.dish > 0 ? `منه أكل خربان بـ ${window.UI.money(p.dish)}` : ''], ['سحب خارج البيع', -p.other, few(p.other_names)],
     ['المصاريف الثابتة', -p.fixed, p.days < p.month_days ? `حصة ${p.days} يوم من ${p.month_days}` : ''], ['مصاريف مرة وحدة', -p.once],
   ].filter(([, v], i) => i < 2 || v);
   window.MKNet = { addMonth, monthText, lines };

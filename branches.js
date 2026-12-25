@@ -1,12 +1,49 @@
-/* مخزني — نقل المواد بين فروع نفس المدير. النقص والزيادة سوية بالسيرفر (owner_transfer) */
+/* مخزني — مقارنة فروع نفس المدير (owner_branches)، ونقل المواد بينهم. النقص والزيادة سوية بالسيرفر (owner_transfer) */
 window.MKBranches = function (ctx) {
   'use strict';
-  const { $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr } = ctx;
+  const { $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr, isoDay, dayText, saveFile, fileName, switchRest } = ctx;
   const key = () => 'mk-tr-' + rid(), live = r => r.is_active && new Date(r.subscription_ends_at) > new Date();
   const others = () => S.rests.filter(r => r.id !== rid() && live(r));
   const names = t => t.lines.map(l => `${l.name} ${fmt(l.qty)} ${l.unit}`).join('، ');
   const nItems = n => n === 1 ? 'مادة وحدة' : n === 2 ? 'مادتين' : n + (n < 11 ? ' مواد' : ' مادة');
 
+  /* ---------- كل الفروع بصفحة وحدة ---------- */
+  let per = 'today';
+  const PER = { today: 'اليوم', yday: 'أمس', month: 'هذا الشهر', last: 'الشهر الماضي' };
+  function range() {
+    const now = isoDay(), first = now.slice(0, 8) + '01', prev = d => new Date(Date.parse(d) - 864e5).toISOString().slice(0, 10);
+    return { today: [now, now], yday: [prev(now), prev(now)], month: [first, now], last: [prev(first).slice(0, 8) + '01', prev(first)] }[per];
+  }
+  routes.branches = async () => {
+    shell('more', '<div class="empty">لحظة…</div>', { back: '#/more', title: 'كل الفروع' });
+    try {
+      const p = per, [from, to] = range(), all = await API.branches(from, to);
+      if (location.hash !== '#/branches' || p !== per) return; // طلع أو غيّر الفترة قبل ما تكمل
+      const on = all.filter(b => b.active), add = k => on.reduce((a, b) => a + (+b[k] || 0), 0), num = v => `<span class="num ${v < 0 ? 'diff-neg' : ''}">${money(v)}</span>`;
+      // المدير اللي مو صاحب المطعم ما يشوف الصافي، فالمقارنة تصير بالربح قبل المصاريف
+      const own = on.length > 0 && on.every(b => b.owner), k = own ? 'net' : 'gross', best = on.length > 1 ? on.reduce((a, b) => +b[k] > +a[k] ? b : a) : null;
+      const line = (a, b) => `<div class="row" style="cursor:default"><div class="main"><span>${a}</span></div><b>${b}</b></div>`;
+      $('#main').innerHTML = `<div class="stack">
+        <div class="seg">${Object.entries(PER).map(([x, t]) => `<button class="${x === per ? 'on' : ''}" data-p="${x}">${t}</button>`).join('')}</div>
+        <div class="hero"><span class="lbl">مبيعات كل الفروع · <span class="num">${dayText(from)}</span>${from === to ? '' : ` إلى <span class="num">${dayText(to)}</span>`}</span><span class="big num">${money(add('sales'))}</span>
+          <span class="lbl">${own ? 'الربح الصافي' : 'الربح قبل المصاريف'} <span class="num">${money(add(k))}</span></span></div>
+        ${all.map(b => `<section class="card stack" data-b="${b.id}"><div class="banner"><b style="font-size:17px">${esc(b.name)}</b>${!b.active ? '<span class="pill bad">موقوف</span>' : b === best && +b[k] > 0 ? '<span class="pill ok">الأعلى ربح</span>' : ''}</div>
+          ${!b.active ? '<p class="small muted" style="margin:0">دخول هذا الفرع موقوف، فأرقامه ما تنحسب ويه البقية.</p>' : `<div class="list">
+            ${b.sold ? line('المبيعات', num(b.sales)) + line(b.owner ? 'الربح الصافي' : 'الربح قبل المصاريف', num(b.owner ? b.net : b.gross)) : line('المبيعات', 'ما انسجل بيع')}
+            ${+b.waste ? line('التالف', num(b.waste)) : ''}${line('قيمة المخزن هسه', num(b.stock))}${+b.low ? line('مواد تحت الحد الأدنى', `<span class="num">${b.low}</span>`) : ''}${+b.asks ? line('طلبات مطبخ تنتظر', `<span class="num">${b.asks}</span>`) : ''}</div>
+            ${+b.part ? '<p class="small muted" style="margin:0">أكو أكلات سعرها أو كلفتها ناقصة، فما دخل ربحها بالحساب.</p>' : ''}
+            ${b.id === rid() ? '<p class="small muted center" style="margin:0">هذا الفرع المفتوح عندك هسه</p>' : `<button class="btn ghost sm" data-open="${b.id}">افتح هذا الفرع</button>`}`}</section>`).join('')}
+        ${all.length < 2 ? '<div class="note">عندك فرع واحد. ضيف الثاني من صفحة المزيد، ويطلعون هنا سوية.</div>' : ''}
+        <button class="btn ghost block" id="b-x">تنزيل Excel</button></div>`;
+      $$('[data-p]').forEach(b => b.onclick = () => { per = b.dataset.p; routes.branches(); });
+      $$('[data-open]').forEach(b => b.onclick = () => switchRest(b.dataset.open));
+      $('#b-x').onclick = () => saveFile(fileName('كل الفروع'), window.MKExport.xlsx([{ name: 'الفروع', rows: [['الفرع', 'المبيعات (د.ع)', 'الربح قبل المصاريف (د.ع)', 'التالف (د.ع)', 'الربح الصافي (د.ع)', 'قيمة المخزن هسه (د.ع)', 'مواد تحت الحد الأدنى', 'ملاحظة'],
+        ...all.map(b => b.active ? [b.name, +b.sales, +b.gross, +b.waste, b.owner && b.sold ? +b.net : null, +b.stock, +b.low, b.sold ? '' : 'ما انسجل بيع'] : [b.name, null, null, null, null, null, null, 'موقوف']),
+        ['الفترة', null, null, null, null, null, null, from === to ? from : from + ' إلى ' + to]] }]));
+    } catch (e) { failBox(e); }
+  };
+
+  /* ---------- النقل بين الفروع ---------- */
   routes.transfer = async id => id === 'new' ? form() : id ? view(id) : list();
 
   async function list() {

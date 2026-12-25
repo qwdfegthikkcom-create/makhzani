@@ -105,6 +105,8 @@
     async items(rid) {
       return ok(await sb.from('item_stock').select('*').eq('restaurant_id', rid).order('category').order('name'));
     },
+    // معدل السحب باليوم لكل مادة، من آخر أسبوعين
+    async usage(rid) { return ok(await sb.rpc('owner_usage', { p_restaurant_id: rid })); },
     async saveItem(rid, it) {
       const row = {
         name: it.name, category: it.category || 'عام', unit: it.unit || 'قطعة',
@@ -231,18 +233,27 @@
       }
     },
     async recordSale(rid, v) {
-      return ok(await sb.rpc('owner_record_sales', { p_restaurant_id: rid, p_lines: v.lines, p_sold_on: v.day, p_skip: v.skip, p_client_id: v.client_id, p_counted: !!v.counted }));
+      return ok(await sb.rpc('owner_record_sales', { p_restaurant_id: rid, p_lines: v.lines, p_sold_on: v.day, p_skip: v.skip, p_client_id: v.client_id, p_counted: !!v.counted, p_waste: v.waste || null }));
     },
     // الأيام اللي مسجل بيها بيع
     async soldDays(rid, from, to) {
-      const rows = ok(await sb.from('sales').select('sold_on').eq('restaurant_id', rid).is('voided_at', null).gte('sold_on', from).lte('sold_on', to).order('sold_on', { ascending: false }).limit(1000));
+      const rows = ok(await sb.from('sales').select('sold_on').eq('restaurant_id', rid).is('voided_at', null).is('waste_reason', null).gte('sold_on', from).lte('sold_on', to).order('sold_on', { ascending: false }).limit(1000));
       return [...new Set(rows.map(r => r.sold_on))];
     },
     // المادة تنقص ويه البيع لو لا
     async setDeduct(rid, itemId, on) { ok(await sb.from('items').update({ sale_deduct: on }).eq('restaurant_id', rid).eq('id', itemId).select('id').single()); },
     async voidSale(id) { ok(await sb.rpc('owner_void_sale', { p_sale_id: id })); },
 
-    /* ===== النقل بين الفروع ===== */
+    /* ===== طلبات المطبخ: الموظف يطلب والمدير يوافق ===== */
+    async requests(rid, { status, id, limit = 40 } = {}) {
+      let q = sb.from('item_requests').select('*').eq('restaurant_id', rid).order('created_at', { ascending: false }).limit(limit);
+      if (id) q = q.eq('id', id); else if (status === 'pending') q = q.eq('status', status); else if (status) q = q.neq('status', 'pending');
+      return ok(await q);
+    },
+    async decideRequest(id, yes, lines, reason) { ok(await sb.rpc('owner_decide_request', { p_id: id, p_ok: yes, p_lines: lines || null, p_reason: reason || null })); },
+
+    /* ===== الفروع ===== */
+    async branches(from, to) { return ok(await sb.rpc('owner_branches', { p_from: from, p_to: to })); }, // الفترة بنفس الشهر
     async transfers(rid, limit = 60) {
       return ok(await sb.from('transfers').select('*').or(`from_id.eq.${rid},to_id.eq.${rid}`).order('created_at', { ascending: false }).limit(limit));
     },
@@ -268,12 +279,12 @@
     async deleteExpense(id, month) { ok(await sb.rpc('owner_delete_expense', { p_id: id, p_month: month })); },
 
     async staff(rid) {
-      return ok(await sb.from('staff').select('id, name, role, active, can_sell, locked_until, created_at').eq('restaurant_id', rid).order('created_at'));
+      return ok(await sb.from('staff').select('id, name, role, active, can_sell, must_ask, locked_until, created_at').eq('restaurant_id', rid).order('created_at'));
     },
     async saveStaff(rid, s) {
       return ok(await sb.rpc('owner_save_staff', {
         p_restaurant_id: rid, p_staff_id: s.id || null, p_name: s.name, p_role: s.role,
-        p_pin: s.pin || null, p_active: s.active !== false, p_can_sell: !!s.can_sell,
+        p_pin: s.pin || null, p_active: s.active !== false, p_can_sell: !!s.can_sell, p_must_ask: !!s.must_ask,
       }));
     },
     async stockCount(rid, lines, note, clientId) { return ok(await sb.rpc('owner_stock_count', { p_restaurant_id: rid, p_lines: lines, p_note: note || null, p_client_id: clientId })); },
@@ -385,10 +396,11 @@
     async staffSales(token) { return ok(await sb.rpc('staff_sales', { p_token: token })); },
     async staffSale(token, m, late) {
       return ok(await sb.rpc('staff_record_sale', {
-        p_token: token, p_lines: m.lines, p_sold_on: m.day, p_client_id: m.client_id, p_counted: !!m.counted,
+        p_token: token, p_lines: m.lines, p_sold_on: m.day, p_client_id: m.client_id, p_counted: !!m.counted, p_waste: m.waste || null,
         ...(late ? { p_at: new Date(m.at).toISOString() } : {}),
       }));
     },
+    async staffRequest(token, m) { return ok(await sb.rpc('staff_request', { p_token: token, p_lines: m.lines, p_note: m.note || null, p_client_id: m.client_id })); },
     async staffRecent(token) { return ok(await sb.rpc('staff_recent', { p_token: token })); },
     async staffLogout(token) { try { await sb.rpc('staff_logout', { p_token: token }); } catch (e) { /* ignore */ } },
   };
