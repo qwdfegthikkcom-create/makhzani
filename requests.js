@@ -1,7 +1,7 @@
 /* مخزني — طلبات المطبخ: الموظف يجمع المواد ويدز طلب، والمدير يوافق أو يرفض. المخزن ينقص بالسيرفر وقت الموافقة (owner_decide_request) */
 window.MKRequests = function (ctx) {
   'use strict';
-  const { $, $$, S, API, routes, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, beep, failBox, canWrite, loadItems, dateStr, ago, MKS, send, waiting, sync, redraw } = ctx;
+  const { on, $, $$, S, API, routes, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, beep, failBox, canWrite, loadItems, dateStr, ago, MKS, send, waiting, sync, redraw } = ctx;
   const nItems = n => n === 1 ? 'مادة وحدة' : n === 2 ? 'مادتين' : n + (n < 11 ? ' مواد' : ' مادة');
   // given: الكمية اللي وافق عليها المدير، تنكتب بعد الموافقة بس
   const lineText = l => l.given === undefined || +l.given === +l.qty ? `${l.name} ${fmt(l.qty)} ${l.unit}` : +l.given ? `${l.name} ${fmt(l.given)} من ${fmt(l.qty)} ${l.unit}` : `${l.name} (ما وافق عليها)`;
@@ -79,7 +79,7 @@ window.MKRequests = function (ctx) {
   document.addEventListener('visibilitychange', poll);
 
   /* ================= المدير ================= */
-  const pending = () => API.requests(rid(), { status: 'pending', limit: 100 }).catch(() => []);
+  const pending = async () => !on('requests') ? [] : API.requests(rid(), { status: 'pending', limit: 100 }).catch(() => []);
   const card = list => !list?.length ? '' : `<a class="note warn banner" href="#/requests" style="margin-bottom:12px;text-decoration:none"><span><b>🙋 ${list.length === 1 ? `${esc(list[0].actor_name)} يطلب مواد` : `${list.length === 2 ? 'طلبين' : list.length + ' طلبات'} من المطبخ`}</b><br>${esc(list.length === 1 ? text(list[0]) : [...new Set(list.map(q => q.actor_name))].join('، '))}</span><b>شوف</b></a>`;
   const editing = () => /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') || !!$('.backdrop');
   let edits = {}; // الكميات اللي غيرها المدير وبعده ما وافق: طلب ← مادة ← كمية

@@ -56,7 +56,7 @@
 
   /* ---------- الصفحات ---------- */
   window.MKRecipes = function (ctx) {
-    const { $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS } = ctx;
+    const { on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS } = ctx;
     const costOf = r => calc(r, S.items, itemCost);
     const state = c => c.missing.length ? ['warn', 'ناقصة'] : c.unpriced.length ? ['', 'بدون كلفة'] : !c.sell ? ['', 'بدون سعر بيع'] : c.profit < 0 ? ['bad', 'خسارة'] : [c.pct < 50 ? 'warn' : 'ok', `ربح ${c.pct}%`];
     // اللي يحتاج انتباه يطلع أول: الخسارة، بعدها الناقصة، بعدها الأقل ربح
@@ -80,7 +80,7 @@
         const add = canWrite() ? `<a class="btn block" href="#/recipe/new">${store.get(draftKey(), null) ? 'كمّل الأكلة اللي ما حفظتها' : '+ أكلة جديدة'}</a>` : '';
         $('#main').innerHTML = !all.length
           ? `<div class="stack"><div class="card empty">اكتب أكلتك ومكوناتها بإيدك، والتطبيق يحسبلك شكد تكلفك وشكد تربح منها.</div>${add}</div>`
-          : `<div class="stack">${add ? `<div class="row2">${add}<a class="btn ghost" href="#/sale">سجّل بيع</a></div>` : ''}
+          : `<div class="stack">${add && on('sales') ? `<div class="row2">${add}<a class="btn ghost" href="#/sale">سجّل بيع</a></div>` : add}
             ${all.length > 8 ? `<div class="search">${I.search}<input class="input" id="rq" placeholder="دوّر على أكلة…" value="${esc(q)}" autocomplete="off"></div>` : ''}
             <div class="list" id="rl">${rows()}</div>
             <button class="btn ghost block" id="rx">تنزيل Excel</button>

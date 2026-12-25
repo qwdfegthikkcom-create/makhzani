@@ -1,7 +1,7 @@
 /* مخزني — الموردين والفواتير والدفعات، وقائمة الطلب، والصلاحيات */
 window.MKPurchases = function (ctx) {
   'use strict';
-  const { $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, copy, failBox, canWrite, itemCost, loadItems, loadSups, itemForm,
+  const { on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, copy, failBox, canWrite, itemCost, loadItems, loadSups, itemForm,
     isoDay, dayText, daysTo, dateStr, batchRow, bindBatchRows, scanBarcode, findByCode, saveFile, fileName, printDoc, docTable, stockState, priceDiff } = ctx;
 
   // 07701234567 → 9647701234567
@@ -150,7 +150,8 @@ window.MKPurchases = function (ctx) {
     shell('more', '<div class="empty">لحظة…</div>', { back: '#/suppliers', title: 'فاتورة جديدة' });
     if (!canWrite()) { $('#main').innerHTML = '<div class="note bad">الاشتراك منتهي، ما تگدر تسجل فواتير.</div>'; return; }
     try {
-      await Promise.all([loadItems(true), loadSups(true)]);
+      // قراءة الصورة إضافة: إذا ما انعرفت حالتها، الفاتورة تنكتب عادي
+      const [scan] = await Promise.all([API.scanInfo(rid()).catch(() => null), loadItems(true), loadSups(true)]);
       const items = S.items.filter(i => !i.archived), sups = S.sups.filter(s => !s.archived);
       const d = { ...newDraft(), ...store.get(draftKey(), {}) };
       if (supId) d.supplier_id = supId;
@@ -166,25 +167,39 @@ window.MKPurchases = function (ctx) {
       const totals = () => {
         d.lines.forEach((l, i) => { const e = $(`[data-lt="${i}"]`); if (e) { e.textContent = money(lineTotal(l)); $(`[data-was="${i}"]`).innerHTML = was(l); } });
         $('#v-total').textContent = money(total());
+        const n = d.lines.filter(l => l.raw).length, look = d.lines.filter(l => l.raw && (l.warn || !l.item_id)).length;
+        if (n) $('#v-sum').innerHTML = `<div class="note ${look ? 'warn' : ''}">قرينا <b>${n === 1 ? 'مادة وحدة' : n === 2 ? 'مادتين' : n + (n < 11 ? ' مواد' : ' مادة')}</b>. ${look ? `<b>${look}</b> منها تحتاج منك نظرة، تلگاها مأشرة.` : 'قارن الأرقام ويه الورقة وبعدها احفظ.'}</div>`;
+        // المجموع المكتوب بالورقة يكشف الرقم اللي انقرا غلط. الأقل من 250 دينار فرق تقريب
+        if (d.seen) $('#v-seen').innerHTML = Math.abs(total() - d.seen) < 250 ? '<div class="note ok">نفس المجموع المكتوب بالفاتورة ✓</div>' : `<div class="note warn"><b>المكتوب بالفاتورة ${money(d.seen)}</b>، والفرق ${money(Math.abs(total() - d.seen))}. راجع الكميات والأسعار.</div>`;
         const paid = d.pay === 'full' ? total() : d.pay === 'part' ? +d.paid || 0 : 0;
         $('#v-rest').textContent = d.pay === 'full' ? 'مدفوعة كاملة' : 'يبقى دين ' + money(Math.max(total() - paid, 0));
       };
+      // السطر المقروء من الصورة ياخذ كميته وسعره من الورقة، والعادي ياخذ آخر سعر
+      const link = (l, it) => { l.item_id = it?.id || ''; if (it && l.raw) Object.assign(l, window.MKScan.fit(l.raw, it, +S.rest.usd_rate)); else l.unit_cost = it && +it.cost_price ? +it.cost_price : ''; };
       const draw = () => {
         save();
+        const scanned = d.lines.filter(l => l.raw);
         $('#main').innerHTML = `<form class="stack" id="vf" novalidate>
+          ${!scan?.on ? '' : reading === rid() ? '<div class="note center" role="status"><b>⏳ نقرا الفاتورة…</b><br><span class="small">تاخذ لحد دقيقة، وتگدر تكمل شغلك لحد ما تخلص</span></div>'
+            : `<label class="btn ${scanned.length ? 'ghost' : 'dark'} block file" id="v-ph">📷 ${scanned.length ? 'صوّر الصفحة الثانية' : 'صوّر الفاتورة ونقراها إلك'}<input type="file" accept="image/*"></label>`}
+          <div id="v-sum"></div>
           <label class="f">المورد<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px"><select class="input" id="v-s"><option value="">اختار المورد…</option>${sups.map(s => `<option value="${s.id}" ${s.id === d.supplier_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select><button type="button" class="btn ghost" id="v-ns">+ جديد</button></div></label>
+          ${d.new_sup ? `<div class="small" id="v-sup"><b>المورد المكتوب بالفاتورة «${esc(d.new_sup)}» مو عندك.</b> <button type="button" class="linkish" id="v-nsup" style="text-decoration:underline">ضيفه</button></div>` : ''}
           <div class="row2"><label class="f">رقم الفاتورة<input class="input" id="v-no" maxlength="40" placeholder="اختياري" value="${esc(d.no)}"></label>
             <label class="f">تاريخ الفاتورة<input class="input" type="date" id="v-d" value="${esc(d.date)}" max="${isoDay()}"></label></div>
           <div class="section-h" style="margin:8px 0 0"><h2>المواد</h2><button type="button" class="btn ghost sm" id="v-scan">مسح QR</button></div>
-          ${d.lines.map((l, i) => { const it = itemOf(l); return `<div class="card stack inv-line">
+          ${d.lines.map((l, i) => { const it = itemOf(l); return `<div class="card stack inv-line${l.raw && (l.warn || !it) ? ' look' : ''}">
+            ${l.raw ? `<div class="small muted">بالفاتورة: <b>${esc(l.raw.name)}</b>${l.raw.qty ? ` · ${fmt(l.raw.qty)} ${esc(l.raw.unit || '')}` : ''}${l.raw.price ? ` × ${l.raw.cur === 'USD' ? '$' : ''}${fmt(l.raw.price)}` : ''}</div>` : ''}
             <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px"><select class="input" data-f="item_id" data-i="${i}" aria-label="المادة"><option value="">اختار المادة…</option>${items.map(x => `<option value="${x.id}" ${x.id === l.item_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
               <button type="button" class="icon-btn" data-del="${i}" aria-label="حذف السطر">${I.trash}</button></div>
+            ${l.raw && !it ? `<div class="small"><b>ما لكيناها بمخزنك.</b> اختارها من القائمة، أو <button type="button" class="linkish" data-new="${i}" style="text-decoration:underline">ضيفها مادة جديدة</button></div>` : l.warn ? `<div class="small" data-warn="${i}"><b>⚠️ ${esc(l.warn)}</b></div>` : ''}
             <div class="inv-3"><label class="f">الكمية${it ? ` <small>${esc(it.unit)}</small>` : ''}<input class="input num" type="number" inputmode="decimal" min="0" step="any" data-f="qty" data-i="${i}" value="${esc(l.qty)}"></label>
               <label class="f">سعر الوحدة <small>${it?.cost_currency === 'USD' ? 'دولار' : 'دينار'}</small><input class="input num" type="number" inputmode="decimal" min="0" step="any" data-f="unit_cost" data-i="${i}" value="${esc(l.unit_cost)}"></label>
               <label class="f">الصلاحية <small>اختياري</small><input class="input" type="date" data-f="expiry_date" data-i="${i}" value="${esc(l.expiry_date)}"></label></div>
             <div class="banner small muted"><span>المجموع</span><span data-was="${i}"></span><b class="num" data-lt="${i}"></b></div></div>`; }).join('')}
           <div class="row2"><button type="button" class="btn ghost" id="v-add">+ سطر ثاني</button><button type="button" class="btn ghost" id="v-ni">+ مادة جديدة</button></div>
           <div class="hero"><span class="lbl">مجموع الفاتورة</span><span class="big num" id="v-total"></span><span class="lbl" id="v-rest"></span></div>
+          <div id="v-seen"></div>
           <div class="seg">${[['full', 'مدفوعة'], ['part', 'جزء'], ['debt', 'دين']].map(([k, t]) => `<button type="button" class="${d.pay === k ? 'on' : ''}" data-pm="${k}">${t}</button>`).join('')}</div>
           ${d.pay === 'part' ? `<label class="f">المدفوع هسه بالدينار<input class="input num" id="v-p" type="number" inputmode="numeric" min="0" step="any" value="${esc(d.paid)}"></label>` : ''}
           ${d.pay !== 'full' ? `<label class="f">موعد تسديد الباقي <small>(اختياري، نذكرك قبله بيوم)</small><input class="input" id="v-due" type="date" min="${esc(d.date)}" value="${esc(d.due)}"></label>` : ''}
@@ -194,17 +209,25 @@ window.MKPurchases = function (ctx) {
           <button type="button" class="btn ghost block" id="v-clr">مسح المسودة</button></form>`;
         totals();
         const keep = (sel, k) => { const e = $(sel); if (e) e.oninput = () => { d[k] = e.value; save(); totals(); }; };
-        keep('#v-s', 'supplier_id'); keep('#v-no', 'no'); keep('#v-d', 'date'); keep('#v-p', 'paid'); keep('#v-due', 'due'); keep('#v-n', 'note');
+        $('#v-s').oninput = e => { d.supplier_id = e.target.value; d.new_sup = ''; $('#v-sup')?.remove(); save(); }; keep('#v-no', 'no'); keep('#v-d', 'date'); keep('#v-p', 'paid'); keep('#v-due', 'due'); keep('#v-n', 'note');
         $$('[data-f]').forEach(e => e.oninput = () => {
           const l = d.lines[+e.dataset.i]; l[e.dataset.f] = e.value;
-          if (e.dataset.f === 'item_id') { const it = itemOf(l); l.unit_cost = it && +it.cost_price ? +it.cost_price : ''; return draw(); }
+          if (e.dataset.f === 'item_id') { link(l, itemOf(l)); return draw(); }
+          // عدّل الرقم بإيده، فالتنبيه خلص
+          if (l.warn && e.dataset.f !== 'expiry_date') { l.warn = ''; const w = $(`[data-warn="${e.dataset.i}"]`); if (w) { w.closest('.inv-line').classList.remove('look'); w.remove(); } }
           save(); totals();
         });
         $$('[data-del]').forEach(b => b.onclick = () => { d.lines.splice(+b.dataset.del, 1); if (!d.lines.length) d.lines.push(newLine()); draw(); });
         $$('[data-pm]').forEach(b => b.onclick = () => { d.pay = b.dataset.pm; draw(); });
         $('#v-add').onclick = () => { d.lines.push(newLine()); draw(); };
         $('#v-ni').onclick = () => itemForm();
-        $('#v-ns').onclick = () => supplierForm({}, s => { d.supplier_id = s.id; save(); go('#/invoice/new'); });
+        // يرجع لنفس المكان بالصفحة
+        const again = () => { const y = scrollY; save(); invoiceForm().then(() => scrollTo(0, y)); };
+        const newSup = name => supplierForm({ name }, s => { d.supplier_id = s.id; d.new_sup = ''; again(); });
+        $('#v-ns').onclick = () => newSup('');
+        $('#v-nsup') && ($('#v-nsup').onclick = () => newSup(d.new_sup));
+        $$('[data-new]').forEach(b => b.onclick = () => { const l = d.lines[+b.dataset.new], x = l.raw; itemForm({ name: x.name, unit: x.unit || undefined, cost_price: x.price ?? undefined, cost_currency: x.cur }, it => { link(l, it); again(); }); });
+        $('#v-ph') && ($('#v-ph').onchange = e => { const f = e.target.files[0]; if (f) readPhoto(f, draw); });
         $('#v-scan').onclick = async () => {
           const c = await scanBarcode(); if (!c) return;
           const it = findByCode(items, c);
@@ -217,12 +240,12 @@ window.MKPurchases = function (ctx) {
         $('#vf').onsubmit = e => {
           e.preventDefault();
           const err = m => { $('#v-e').innerHTML = `<div class="err">${esc(m)}</div>`; $('#v-e').scrollIntoView({ block: 'center' }); };
-          const lines = d.lines.filter(l => l.item_id || l.qty);
+          const lines = d.lines.filter(l => l.item_id || l.qty || l.raw);
           if (!d.supplier_id) return err('اختار المورد');
           if (!lines.length) return err('ضيف مادة وحدة على الأقل');
           for (const l of lines) {
             const it = itemOf(l);
-            if (!it) return err('اختار المادة بكل سطر');
+            if (!it) return err(l.raw ? `«${l.raw.name}» مو مربوطة بمادة من مخزنك. اختار مادتها، أو امسح سطرها` : 'اختار المادة بكل سطر');
             if (!(+l.qty > 0)) return err('اكتب كمية ' + it.name);
             if (l.unit_cost === '' || !(+l.unit_cost >= 0)) return err('اكتب سعر ' + it.name);
           }
@@ -238,6 +261,26 @@ window.MKPurchases = function (ctx) {
       };
       draw();
     } catch (e) { failBox(e); }
+  }
+
+  // القراءة تطول، والمدير ممكن يكمل كتابة أو يطلع من الصفحة. فالنتيجة تنضاف على آخر مسودة محفوظة لنفس المطعم
+  let reading = null;
+  async function readPhoto(file, draw) {
+    const id = rid(), key = draftKey(), here = () => rid() === id && location.hash.startsWith('#/invoice/new');
+    try {
+      reading = id; draw();
+      const r = await API.scanInvoice(id, await window.MKScan.shrink(file));
+      reading = null;
+      if (rid() !== id) return;
+      store.set(key, window.MKScan.merge({ ...newDraft(), ...store.get(key, {}) }, r, S.items.filter(i => !i.archived), S.sups.filter(s => !s.archived), +S.rest.usd_rate, isoDay()));
+      toast(here() ? 'انقرت الفاتورة. راجعها قبل الحفظ' : 'انقرت الفاتورة. تلگاها بالفاتورة الجديدة', 'ok');
+      if (here()) invoiceForm();
+    } catch (e) {
+      reading = null;
+      if (!here() || !$('#vf')) return toast(e.message, 'danger');
+      invoiceForm();
+      sheet(`<h3>ما انقرت الفاتورة</h3><p style="margin-top:0">${esc(e.message)}</p><button class="btn block" id="sc-ok">تمام</button>`, el => { $('#sc-ok', el).onclick = () => closeSheet(); });
+    }
   }
 
   /* ---------- قائمة الطلب ---------- */
@@ -261,7 +304,7 @@ window.MKPurchases = function (ctx) {
             <div class="list">${g.list.map(i => `<div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted">الموجود <span class="num">${fmt(i.stock)}</span> ${esc(i.unit)}${/^(يكفي|يخلص)/.test(stockState(i)[1]) ? ` (${stockState(i)[1]})` : ''} · الكلفة تقريباً <span class="num" data-oc="${i.id}">${money((+order[i.id] || 0) * itemCost(i))}</span></div></div>
               <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-o="${i.id}" value="${esc(order[i.id])}" aria-label="كمية ${esc(i.name)}"></div>`).join('')}</div>
             <div class="row2"><button class="btn sm" data-wa="${gi}">إرسال واتساب</button><button class="btn ghost sm" data-cp="${gi}">نسخ</button></div>
-            ${canWrite() ? `<button class="btn ghost sm" data-inv="${gi}">وصلت البضاعة؟ حوّلها لفاتورة</button>` : ''}`).join('') || '<div class="card empty">كل المواد متوفرة 👌</div>'}
+            ${canWrite() && on('purchases') ? `<button class="btn ghost sm" data-inv="${gi}">وصلت البضاعة؟ حوّلها لفاتورة</button>` : ''}`).join('') || '<div class="card empty">كل المواد متوفرة 👌</div>'}
           <label class="f" style="margin-top:10px">إضافة مادة ثانية للطلب<select class="input" id="o-add"><option value="">اختار المادة…</option>${items.filter(i => order[i.id] === undefined).map(i => `<option value="${i.id}">${esc(i.name)} — ${fmt(i.stock)} ${esc(i.unit)}</option>`).join('')}</select></label>
           ${sorted.some(g => !g.s) ? '<p class="small muted" style="margin:0">حتى تنفرز المواد حسب المورد، حدد المورد من تعديل المادة أو سجّل فاتورة منه.</p>' : ''}</div>`;
         $$('[data-o]').forEach(e => e.oninput = () => { order[e.dataset.o] = e.value; $(`[data-oc="${e.dataset.o}"]`).textContent = money((+e.value || 0) * itemCost(items.find(i => i.id === e.dataset.o))); });

@@ -42,7 +42,7 @@
 
   /* ---------- الصفحات ---------- */
   window.MKCounts = function (ctx) {
-    const { $, $$, S, API, routes, esc, fmt, money, uuid, store, rid, go, shell, sheet, confirmBox, busy, toast, failBox, canWrite, loadItems, saveFile, fileName, isoDay, dayText, dateStr } = ctx;
+    const { on, $, $$, S, API, routes, esc, fmt, money, uuid, store, rid, go, shell, sheet, confirmBox, busy, toast, failBox, canWrite, loadItems, saveFile, fileName, isoDay, dayText, dateStr } = ctx;
     const key = () => 'mk-count-' + rid(), num = v => `<span class="num">${v}</span>`, few = a => a.length > 4 ? a.slice(0, 4).join('، ') + ' وغيرها' : a.join('، ');
     const shift = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), dayOf = t => isoDay(new Date(t));
 
@@ -58,7 +58,7 @@
         items.forEach(i => (groups[i.category] = groups[i.category] || []).push(i));
         const forgot = sold.length > 0 && !sold.some(d => d >= day);
         $('#main').innerHTML = `<div class="note" style="margin-bottom:12px">عدّ الموجود فعلاً بالمخزن واكتبه. المواد اللي تتركها فارغة ما تنحسب. النظام يطلعلك الناقص وقيمته.</div>
-          ${forgot && canWrite() ? `<div class="note warn banner" style="margin-bottom:12px"><span>بيع ${early ? 'أمس' : 'اليوم'} بعده ما مسجل. إذا بعت، سجّله قبل الجرد حتى ما يطلع نقص مو حقيقي.</span><a class="btn sm" href="#/sale">سجّل البيع</a></div>` : ''}
+          ${forgot && canWrite() && on('sales') ? `<div class="note warn banner" style="margin-bottom:12px"><span>بيع ${early ? 'أمس' : 'اليوم'} بعده ما مسجل. إذا بعت، سجّله قبل الجرد حتى ما يطلع نقص مو حقيقي.</span><a class="btn sm" href="#/sale">سجّل البيع</a></div>` : ''}
           <form id="cf">${Object.entries(groups).map(([g, list]) => `<div class="section-h"><h2>${esc(g)}</h2></div><div class="list">${list.map(i => `
             <div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted">بالنظام: ${num(fmt(i.stock))} ${esc(i.unit)}</div></div>
             <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-c="${i.id}" value="${esc(draft[i.id] ?? '')}" placeholder="الموجود" aria-label="الموجود من ${esc(i.name)}"></div>`).join('')}</div>`).join('') || '<div class="empty">ضيف مواد أولاً</div>'}
@@ -106,7 +106,7 @@
             <span class="big">${s.lost ? num(money(s.lost)) : s.short.length ? `${num(s.short.length)} ناقصة` : 'ماكو نقص 👌'}</span>
             <span class="lbl">${s.lost ? 'قيمة النقص · ' : ''}${[[s.lost ? s.short.length : 0, 'ناقصة'], [s.over.length, 'زايدة'], [s.same, 'مطابقة']].filter(x => x[0]).map(x => `${num(x[0])} ${x[1]}`).join(' · ')}</span></div>
           ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
-          ${miss.length ? `<div class="note warn"><b>ما مسجل بيع ${miss.length > 4 ? `بـ ${num(miss.length)} يوم من آخر جرد` : 'يوم ' + miss.map(d => `<span class="day">${dayText(d)}</span>`).join('، ')}.</b> إذا بعت بيها قبل الجرد <a href="#/sale">سجّل بيعها</a>، والنقص يتعدل لحاله.</div>` : ''}
+          ${miss.length && on('sales') ? `<div class="note warn"><b>ما مسجل بيع ${miss.length > 4 ? `بـ ${num(miss.length)} يوم من آخر جرد` : 'يوم ' + miss.map(d => `<span class="day">${dayText(d)}</span>`).join('، ')}.</b> إذا بعت بيها قبل الجرد <a href="#/sale">سجّل بيعها</a>، والنقص يتعدل لحاله.</div>` : ''}
           ${s.free.length ? `<div class="note warn">اكتب سعر ${esc(few(s.free))}، حتى تنحسب قيمة نقصها بالجرد الجاي.</div>` : ''}
           ${list('مواد ناقصة', s.short, row)}
           ${s.kitchen.length ? `${list('سحب المطبخ أكثر من البيع', s.kitchen, l => `<button class="row" data-l="${c.lines.indexOf(l)}"><div class="main"><b>${esc(l.name)}</b><span>انسحب ${n(l.kitchen)} · البيع يحتاج ${n(l.need)} ${esc(l.unit)}</span></div>

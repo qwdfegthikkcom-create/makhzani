@@ -57,6 +57,15 @@
     throw e;
   }
   const ok = ({ data, error, status }) => { fail(error, status); return data; };
+  // الدالة ترجع سبب المشكلة مكتوب بالعربي. الباقي: ماكو نت، أو القراءة طولت وانقطعت
+  async function readInvoice(body) {
+    const { data, error } = await sb.functions.invoke('read-invoice', { body });
+    if (error?.name === 'FunctionsFetchError') fail(new Error('Failed to fetch'));
+    if (error) logError('SCAN: ' + error.message, String(error.context?.status || ''));
+    if (error || !data) throw new Error('ما كدرنا نقرا الفاتورة. جرب مرة ثانية، أو اكتبها بإيدك');
+    if (data.error) throw new Error(data.error);
+    return data;
+  }
 
   // عطل بالتطبيق: ينرسل بدون أي بيانات شخصية، و10 أعطال كحد أعلى بالجلسة
   const sent = new Set();
@@ -183,6 +192,8 @@
       return ok(await sb.rpc('owner_save_invoice', { p_restaurant_id: rid, p_supplier_id: v.supplier_id, p_lines: v.lines, p_invoice_no: v.no || null,
         p_invoice_date: v.date || null, p_due_date: v.due || null, p_paid: +v.paid || 0, p_note: v.note || null, p_client_id: v.client_id }));
     },
+    async scanInfo(rid) { return ok(await sb.rpc('owner_scan_info', { p_restaurant_id: rid })); }, // {on, left}
+    async scanInvoice(rid, image) { return readInvoice({ restaurant_id: rid, image }); }, // {supplier_id, supplier, no, date, currency, total, lines, left}
     async voidInvoice(id, reason) { ok(await sb.rpc('owner_void_invoice', { p_invoice_id: id, p_reason: reason || null })); },
     async addPayment(rid, supplierId, p) {
       return ok(await sb.rpc('owner_add_payment', { p_restaurant_id: rid, p_supplier_id: supplierId, p_amount: +p.amount, p_paid_on: p.date || null, p_note: p.note || null, p_client_id: p.client_id }));
@@ -372,6 +383,11 @@
       API._adm ??= sb.channel('admin').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_notifications' }, p => onNotif(p.new)).subscribe();
     },
     async adminUnlock(staffId) { ok(await sb.rpc('admin_unlock_staff', { p_staff_id: staffId })); },
+    async adminScan(o = {}) { return ok(await sb.rpc('admin_scan', { p_daily: o.daily ?? null, p_budget: o.budget ?? null })); }, // {daily, budget, n, usd}
+    async adminFeatures() { return ok(await sb.rpc('admin_features')); }, // {off: {مطعم: [ميزات موقوفة]}, new_off: [...]}
+    async adminSetFeature(key, rests, fresh) { ok(await sb.rpc('admin_set_feature', { p_key: key, p_rests: rests, p_new: fresh })); }, // rests: null للكل
+    async adminSetRestFeatures(rid, off) { ok(await sb.rpc('admin_set_rest_features', { p_restaurant_id: rid, p_off: off })); },
+    async adminScanKey() { return (await readInvoice({ check: true })).key; }, // ok | missing | bad | unknown
     async aiChat(messages) {
       const { data, error } = await sb.functions.invoke('admin-ai', { body: { messages } });
       if (error) {

@@ -353,6 +353,26 @@ function makePush({ flag, save, text, onChange, test }) {
   return { banner, bind, sync, off, state };
 }
 
-const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, daysText, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, latin, phoneNo, emailError, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
+/* ---------- الميزات اللي يشغلها ويوقفها صاحب المنصة ----------
+   pages: صفحاتها بتطبيق المطاعم. needs: ما تشتغل بدونها (نفس private.has_feature). المنع نفسه بالسيرفر */
+const FEATURES = [
+  { k: 'recipes', t: 'الوصفات وكلفة الأكل', d: 'شكد تكلف كل أكلة', pages: ['recipes', 'recipe'] },
+  { k: 'sales', t: 'المبيعات', d: 'تسجيل البيع، من المدير ومن الموظف', pages: ['sales', 'sale', 'deduct'], needs: ['recipes'] },
+  { k: 'profit', t: 'الربح الصافي', d: 'الإيجار والرواتب والمصاريف', pages: ['profit'], needs: ['recipes', 'sales'] },
+  { k: 'spoil', t: 'أكل خربان', d: 'الأكلة الجاهزة اللي تخرب', pages: ['spoil'], needs: ['recipes', 'sales'] },
+  { k: 'purchases', t: 'الموردين والفواتير', d: 'الفواتير والدفعات والديون', pages: ['suppliers', 'supplier', 'invoice'] },
+  { k: 'scan', t: 'قراءة الفاتورة من الصورة', d: 'تكلفك فلوس عن كل فاتورة', pages: [], needs: ['purchases'] },
+  { k: 'order', t: 'قائمة الطلب', d: 'النواقص تندز للمورد بالواتساب', pages: ['order'] },
+  { k: 'count', t: 'الجرد وكشف النقص', d: 'مقارنة الموجود بالمفروض', pages: ['count'] },
+  { k: 'forecast', t: 'توقع كم يوم تكفي المادة', d: 'يطلع بصفحة المادة وبملخص اليوم', pages: [] },
+  { k: 'requests', t: 'طلبات المطبخ', d: 'الموظف يطلب والمدير يوافق', pages: ['requests'] },
+  { k: 'photos', t: 'صور المواد', d: 'صورة لكل مادة', pages: [] },
+  { k: 'reports', t: 'التقارير', d: 'المصروف والتالف وأكثر المواد', pages: ['reports'] },
+  { k: 'branches', t: 'كل الفروع', d: 'مقارنة الفروع بصفحة وحدة', pages: ['branches'] },
+  { k: 'transfer', t: 'النقل بين الفروع', d: 'مواد من فرع لفرع', pages: ['transfer'] },
+];
+const featureOn = (off, k) => ![k, ...(FEATURES.find(f => f.k === k).needs || [])].some(x => off?.includes(x));
+
+const UI = { FEATURES, featureOn, $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, daysText, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, latin, phoneNo, emailError, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
 window.UI = UI;
 })();

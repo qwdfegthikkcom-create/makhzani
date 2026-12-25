@@ -1,9 +1,9 @@
 /* مخزني — مقارنة فروع نفس المدير (owner_branches)، ونقل المواد بينهم. النقص والزيادة سوية بالسيرفر (owner_transfer) */
 window.MKBranches = function (ctx) {
   'use strict';
-  const { $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr, isoDay, dayText, saveFile, fileName, switchRest } = ctx;
+  const { featureOn, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr, isoDay, dayText, saveFile, fileName, switchRest } = ctx;
   const key = () => 'mk-tr-' + rid(), live = r => r.is_active && new Date(r.subscription_ends_at) > new Date();
-  const others = () => S.rests.filter(r => r.id !== rid() && live(r));
+  const others = () => S.rests.filter(r => r.id !== rid() && live(r) && featureOn(r.features_off, 'transfer'));
   const names = t => t.lines.map(l => `${l.name} ${fmt(l.qty)} ${l.unit}`).join('، ');
   const nItems = n => n === 1 ? 'مادة وحدة' : n === 2 ? 'مادتين' : n + (n < 11 ? ' مواد' : ' مادة');
 

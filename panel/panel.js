@@ -2,13 +2,13 @@
    الصلاحية يفحصها السيرفر بكل طلب (private.is_platform_admin)، وهذا الملف واجهة بس. */
 (function () {
 'use strict';
-const { $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, latin, waLink, swReady, makePush, loadScript, qrSvg, daysText } = window.UI;
+const { FEATURES, featureOn, $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, latin, waLink, swReady, makePush, loadScript, qrSvg, daysText } = window.UI;
 const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
 const PAID = { monthly: ['شهر', 30], yearly: ['سنة', 365] };
 const day = d => new Date(d).toLocaleDateString('en-GB');
 const subText = s => `${s.is_active ? '' : '🔒 محظور · '}${PLANS[s.plan] || s.plan} لحد ${day(s.subscription_ends_at)}`;
 let on = false, email = '', unread = 0, run = 0, loadedAt = 0, gate = 'off'; // on: داخل كإدارة، gate: 'on' إذا الرمز الثاني مفعّل
-let A = { st: null, list: [], probs: [], errs: [], accounts: [], bill: null, signups: [], mode: 'review', follow: [], gift: 0 }, query = '', filter = 'all';
+let A = { st: null, list: [], probs: [], errs: [], accounts: [], bill: null, signups: [], mode: 'review', follow: [], gift: 0, feat: { off: {}, new_off: [] } }, query = '', filter = 'all';
 const push = makePush({
   flag: () => 'mk-panel-push', save: s => API.savePush(null, s), onChange: () => render(),
   text: { app: 'إدارة مخزني', why: 'حتى يوصلك كل مطعم جديد وكل بلاغ دفع حتى لو اللوحة مسدودة', alt: ' لحد ما تضيفها، المهم يوصلك بالإيميل.', done: 'تمام! تنبيهات المطاعم راح توصل لهذا الموبايل' },
@@ -148,13 +148,13 @@ function shell(tab) {
   window.scrollTo(0, 0);
 }
 async function load() {
-  const [st, all, probs, errs, accounts, bill, signups, mode, follow, gift] = await Promise.all([API.adminStats(), API.adminRestaurants(), API.adminProblems(), API.adminErrors(), API.adminAccounts(), API.billing(), API.adminSignups(), API.signupMode(), API.adminFollowups(), API.adminInviteDays()]);
+  const [st, all, probs, errs, accounts, bill, signups, mode, follow, gift, scan, feat] = await Promise.all([API.adminStats(), API.adminRestaurants(), API.adminProblems(), API.adminErrors(), API.adminAccounts(), API.billing(), API.adminSignups(), API.signupMode(), API.adminFollowups(), API.adminInviteDays(), API.adminScan(), API.adminFeatures()]);
   // المحظور إنت حظرته، فمو مشكلة تحتاج انتباه
   const blocked = new Set(all.filter(r => !r.is_active).map(r => r.id));
   // طلب التسجيل بعده مو مطعم، فما ينحسب ويه المطاعم ولا ويه المحظورين
   const asks = new Set(signups.map(r => r.id)), list = all.filter(r => !asks.has(r.id));
   st.restaurants -= asks.size; st.blocked -= asks.size;
-  A = { st, list, probs: probs.filter(p => !blocked.has(p.restaurant_id)), errs, accounts, bill, signups, mode, follow, gift }; loadedAt = Date.now();
+  A = { st, list, probs: probs.filter(p => !blocked.has(p.restaurant_id)), errs, accounts, bill, signups, mode, follow, gift, scan, feat }; loadedAt = Date.now();
 }
 // بعد أي تغيير: الصفحة اللي ورا النافذة تتحدث وياها
 async function reload() { await load(); ({ list: drawHome, problems: drawProblems })[tabNow()]?.(); }
@@ -208,6 +208,9 @@ function drawHome() {
     <div id="rlist" style="margin-top:14px"></div>
     ${A.accounts.length ? `<div class="section-h"><h2>سجلوا وما فتحوا مطعم (${A.accounts.length})</h2></div><div class="list">${A.accounts.map(a => `<div class="row" style="cursor:default"><div class="main"><b dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(a.email)}</b><span>سجّل ${ago(a.created_at)}</span></div>${a.confirmed ? '' : '<span class="pill warn">ما أكد الإيميل</span>'}</div>`).join('')}</div>` : ''}
     ${refused.length ? `<details style="margin-top:14px"><summary class="small muted">طلبات مرفوضة (${refused.length})، تنمسح بعد 7 أيام</summary><div class="stack" style="margin-top:10px">${refused.map(signupCard).join('')}</div></details>` : ''}
+    <div class="section-h"><h2>الميزات</h2></div>
+    <div class="list"><details class="fold" id="feats" ${featOpen ? 'open' : ''}><summary><div class="main"><b>شغّل أو وقّف أي ميزة</b><span>${featSum()}</span></div></summary>
+      ${FEATURES.map(f => { const [c, t] = featState(f.k); return `<button class="row sub" data-ft="${f.k}"><div class="main"><b>${f.t}</b><span>${f.d}</span></div><span class="pill ${c}">${t}</span></button>`; }).join('')}</details></div>
     <div class="section-h"><h2>المطاعم الجديدة</h2></div>
     <div class="card stack"><div class="chips" style="flex-wrap:wrap">${Object.entries(MODES).map(([k, m]) => `<button class="chip ${A.mode === k ? 'on' : ''}" data-mode="${k}">${m[0]}</button>`).join('')}</div><p class="small muted" style="margin:0">${MODES[A.mode][1]}</p>
       <div class="banner"><span>🎁 هدية الدعوة<br><small class="muted">${A.gift ? `${daysText(A.gift)} للمطعم اللي يدعو وللي ينضم، بعد أول دفع` : 'مطفية'}</small></span><button class="btn ghost sm" id="gift">تغيير</button></div></div>
@@ -220,6 +223,8 @@ function drawHome() {
   $('#bk-go').onclick = () => busy($('#bk-go'), async () => { await API.adminBackupNow(); toast('النسخة بالطريق لإيميلك', 'ok'); });
   $('#bill').onclick = () => billSheet(b);
   $('#gift').onclick = giftSheet; bindTfa();
+  $('#feats').addEventListener('toggle', e => { featOpen = e.target.open; });
+  $$('[data-ft]').forEach(x => x.onclick = () => featSheet(FEATURES.find(f => f.k === x.dataset.ft)));
   $$('[data-mode]').forEach(x => x.onclick = () => { if (x.dataset.mode !== A.mode) busy(x, async () => { await API.adminSetSignupMode(x.dataset.mode); toast('انحفظ ✓', 'ok'); await reload(); }); });
   push.bind(); bindSignups(reload);
   drawList();
@@ -239,6 +244,81 @@ function giftSheet() {
     $$('[data-gd]', el).forEach(b => b.onclick = () => { $('#gf-d', el).value = b.dataset.gd; });
     $('#gf', el).onsubmit = e => { e.preventDefault(); busy($('#gf-go', el), async () => { await API.adminInviteDays(+$('#gf-d', el).value); toast('انحفظ ✓', 'ok'); closeSheet(); await reload(); }); };
   });
+}
+
+/* ================= الميزات: تشغيل وإيقاف ================= */
+let featOpen = false;
+const restsText = n => n === 1 ? 'مطعم واحد' : n === 2 ? 'مطعمين' : `${fmt(n)} ${n < 11 ? 'مطاعم' : 'مطعم'}`;
+const offOf = id => A.feat.off[id] || [];
+// all شغالة للكل، some لمطاعم مختارة، none موقوفة
+function featMode(k) {
+  const n = A.list.filter(r => !offOf(r.id).includes(k)).length, fresh = !A.feat.new_off.includes(k);
+  return [n === A.list.length && fresh ? 'all' : n || fresh ? 'some' : 'none', n];
+}
+const featState = k => { const [m, n] = featMode(k); return m === 'all' ? ['ok', 'للكل'] : m === 'none' ? ['bad', 'موقوفة'] : ['warn', n ? restsText(n) : 'للجديد بس']; };
+const featSum = () => { const n = FEATURES.filter(f => featMode(f.k)[0] === 'none').length, some = FEATURES.filter(f => featMode(f.k)[0] === 'some').length; return [n ? `موقوفة: ${fmt(n)}` : '', some ? `لمطاعم مختارة: ${fmt(some)}` : ''].filter(Boolean).join(' · ') || 'كلها شغالة للكل'; };
+const nameOf = k => FEATURES.find(f => f.k === k).t;
+const KEYS = {
+  missing: 'المفتاح مو موجود. لازم تضيف مفتاح Claude بإعدادات Supabase أول، وبعدها ارجع شغّلها.',
+  bad: 'المفتاح الموجود ما يشتغل. سوّي مفتاح جديد وبدّله بإعدادات Supabase.',
+  unknown: 'ما كدرنا نتأكد من المفتاح هسه. جرب بعد دقيقة.',
+};
+function featSheet(f) {
+  const c = A.scan, scan = f.k === 'scan', stops = FEATURES.filter(x => x.needs?.includes(f.k)).map(x => x.t);
+  const pick = new Set(A.list.filter(r => !offOf(r.id).includes(f.k)).map(r => r.id)); const was = featMode(f.k)[0]; let mode = was, fresh = !A.feat.new_off.includes(f.k);
+  // المختارين أول، حتى يشوفهم بدون ما يدوّر
+  const rests = [...A.list].sort((a, b) => pick.has(b.id) - pick.has(a.id));
+  sheet(`<h3>${f.t}</h3><p class="muted" style="margin-top:0">${f.d}.${stops.length ? ` إذا وقفتها توقف وياها: ${stops.join('، ')}.` : ''}${f.needs ? ` تحتاج تكون شغالة: ${f.needs.map(nameOf).join('، ')}.` : ''}</p>
+    <form class="stack" id="ff" novalidate><div class="seg">${[['all', 'لكل المطاعم'], ['some', 'أختارهم'], ['none', 'موقوفة']].map(([k, t]) => `<button type="button" data-fm="${k}">${t}</button>`).join('')}</div>
+    <div id="ff-w" class="stack">${rests.length > 8 ? `<div class="search">${I.search}<input class="input" id="ff-q" placeholder="دوّر على مطعم" autocomplete="off"></div>` : ''}
+      <div class="list" id="ff-l" style="max-height:290px;overflow:auto">${rests.map(r => `<label class="row switch"><div class="main"><b>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></b><span>${esc(r.owner_email || '—')}</span></div><input type="checkbox" value="${r.id}" ${pick.has(r.id) ? 'checked' : ''}></label>`).join('') || '<div class="empty">ماكو مطاعم</div>'}</div>
+      <label class="switch"><span><b>المطاعم الجديدة هم</b><br><small class="muted">أي مطعم يسجل بعدين تطلعله</small></span><input type="checkbox" id="ff-n" ${fresh ? 'checked' : ''}></label></div>
+    ${scan ? `<div id="ff-s" class="stack"><p class="small muted" style="margin:0">كل فاتورة تنقرا تكلفك 5 إلى 10 سنت تقريباً، تنسحب من رصيدك بـClaude. حطينا حدين حتى الكلفة ما تزيد عليك.</p>
+      ${c.n || c.usd > 0 ? `<div class="banner"><span>هذا الشهر: <span class="num">${fmt(c.n)}</span> فاتورة</span><b class="num" dir="ltr">$${fmt(c.usd)} / $${fmt(c.budget)}</b></div>` : ''}
+      <label class="f">كم فاتورة باليوم لكل مطعم؟ <small>(التجريبي 3 بس)</small><input class="input" id="sc-d" type="number" inputmode="numeric" min="1" max="50" required value="${c.daily}"></label>
+      <label class="f">أقصى كلفة بالشهر لكل المطاعم <small>(دولار)</small><input class="input" id="sc-b" type="number" inputmode="numeric" min="1" max="500" required value="${c.budget}"></label>
+      <p class="small muted" style="margin:0">إذا وصلت الحد، توقف لحد بداية الشهر الجاي ويوصلك تنبيه. والمطاعم تكمل تكتب فواتيرها باليد.</p></div>` : ''}
+    <p class="note" id="ff-t" style="margin:0"></p><div id="ff-e"></div><button class="btn block" id="ff-go">حفظ</button></form>`, el => {
+    const draw = () => {
+      $$('[data-fm]', el).forEach(b => { b.classList.toggle('on', b.dataset.fm === mode); b.setAttribute('aria-pressed', b.dataset.fm === mode); });
+      $('#ff-w', el).classList.toggle('hide', mode !== 'some'); $('#ff-s', el)?.classList.toggle('hide', mode === 'none');
+      $('#ff-t', el).textContent = mode === 'all' ? 'تطلع لكل المطاعم، الموجودين والجداد.' : mode === 'none' ? 'تختفي من كل المطاعم. اللي سجلوه يبقى محفوظ، ويرجع مثل ما هو من تشغلها.' : 'تطلع للي تختارهم بس. الباقين تختفي من عندهم، وبياناتهم تبقى محفوظة.';
+      $('#ff-e', el).innerHTML = '';
+    };
+    $$('[data-fm]', el).forEach(b => b.onclick = () => { mode = b.dataset.fm; draw(); }); draw();
+    $$('#ff-l input', el).forEach(x => x.onchange = () => { x.checked ? pick.add(x.value) : pick.delete(x.value); $('#ff-e', el).innerHTML = ''; });
+    $('#ff-q', el) && ($('#ff-q', el).oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('#ff-l label', el).forEach(l => l.classList.toggle('hide', !l.textContent.toLowerCase().includes(q))); });
+    $('#ff', el).onsubmit = e => {
+      e.preventDefault();
+      const err = m => { $('#ff-e', el).innerHTML = `<div class="err">${m}</div>`; };
+      fresh = mode === 'all' || mode === 'some' && $('#ff-n', el).checked;
+      if (mode === 'some' && !pick.size && !fresh) return err('اختار مطعم واحد على الأقل، أو اضغط "موقوفة".');
+      busy($('#ff-go', el), async () => {
+        if (scan && was === 'none' && mode !== 'none') { const k = await API.adminScanKey(); if (k !== 'ok') return err(KEYS[k] || KEYS.unknown); }
+        if (scan && mode !== 'none') await API.adminScan({ daily: +$('#sc-d', el).value, budget: +$('#sc-b', el).value });
+        await API.adminSetFeature(f.k, mode === 'all' ? null : mode === 'some' ? [...pick] : [], fresh);
+        toast(mode === 'none' ? 'توقفت ✓' : 'انحفظ ✓', 'ok'); closeSheet(); await reload();
+      });
+    };
+  });
+}
+// ميزات مطعم واحد، داخل صفحته باللوحة
+const restSum = off => { const n = FEATURES.filter(f => !featureOn(off, f.k)).length; return n ? `شغالة ${fmt(FEATURES.length - n)} · موقوفة ${fmt(n)}` : 'كلها شغالة'; };
+const restFeats = off => FEATURES.map(f => { const no = f.needs?.find(k => !featureOn(off, k)); return `<label class="row switch sub"><div class="main"><b>${f.t}</b>${no ? `<span>ما تشتغل بدون ${nameOf(no)}</span>` : ''}</div><input type="checkbox" data-rf="${f.k}" ${off.includes(f.k) || no ? '' : 'checked'} ${no ? 'disabled' : ''}></label>`; }).join('');
+function bindRestFeats(r, el) {
+  const bind = () => $$('[data-rf]', el).forEach(x => x.onchange = async () => {
+    const k = x.dataset.rf, off = r.features_off.filter(y => y !== k); if (!x.checked) off.push(k);
+    $$('[data-rf]', el).forEach(y => { y.disabled = true; }); // وحدة وحدة، حتى ما تلغي وحدة الثانية
+    try {
+      if (k === 'scan' && x.checked) { const s = await API.adminScanKey(); if (s !== 'ok') throw new Error(KEYS[s] || KEYS.unknown); }
+      await API.adminSetRestFeatures(r.id, off); r.features_off = A.feat.off[r.id] = off;
+      $('#toasts').innerHTML = ''; // آخر رسالة بس، حتى ما تغطي القائمة
+      toast(x.checked ? `اشتغلت: ${nameOf(k)} ✓` : `توقفت: ${nameOf(k)}. البيانات محفوظة`, 'ok');
+      if (tabNow() === 'list') drawHome();
+    } catch (e) { toast(e.message, 'danger'); }
+    $('#rf-l', el).innerHTML = restFeats(r.features_off); $('#rf-s', el).textContent = restSum(r.features_off); bind();
+  });
+  bind();
 }
 
 /* ================= طلبات التسجيل ================= */
@@ -361,6 +441,7 @@ async function openRest(id) {
         <div class="chips">${[3, 7, 15, 30].map(n => `<button type="button" class="chip" data-dy="${n}">${n} يوم</button>`).join('')}</div>
         <button class="btn dark" id="dygo">حدد الأيام</button><p class="small muted" style="margin:0">بعد ما تخلص الأيام يشوف بياناته بس وما يسجل. حتى تمنعه من الدخول نهائياً احظره.</p></form>
       <div class="row2" style="margin-bottom:14px"><select class="input" id="pl" aria-label="الخطة">${Object.entries(PLANS).map(([k, v]) => `<option value="${k}" ${r.plan === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn ghost" id="plgo">تغيير الخطة فقط</button></div>
+      <div class="list" style="margin-bottom:14px"><details class="fold" id="rf"><summary><div class="main"><b>الميزات</b><span id="rf-s">${restSum(r.features_off)}</span></div></summary><div id="rf-l">${restFeats(r.features_off)}</div></details></div>
       ${d.history.length ? `<h3 style="font-size:16px">تغييرات الاشتراك</h3>
       <div class="list" style="margin-bottom:12px">${d.history.map((h, i) => `<div class="row" style="cursor:default"><div class="main"><b>${esc(subText(h.after))}</b><span>كان: ${esc(subText(h.before))}</span><span>${ago(h.created_at)}</span></div><button class="btn ghost sm" data-undo="${i}">رجّعه</button></div>`).join('')}</div>` : ''}
       <h3 style="font-size:16px">المدراء</h3>
@@ -391,6 +472,7 @@ async function openRest(id) {
         const w = d.history[b.dataset.undo].before;
         ask({ plan: w.plan, ends_at: w.subscription_ends_at, is_active: w.is_active, block_reason: w.block_reason }, () => 'رجع مثل ما كان ✓', `ترجّع اشتراك ${r.name} مثل ما كان؟`, 'رجّعه', false, subText(w));
       });
+      bindRestFeats(r, el);
       $$('[data-dy]', el).forEach(b => b.onclick = () => { $('#dy', el).value = b.dataset.dy; });
       $('#dyf', el).onsubmit = e => { e.preventDefault(); save($('#dygo', el), { days: +$('#dy', el).value }, x => `يدخل لحد ${until(x)} ✓`); };
       $('#ban', el) && ($('#ban', el).onclick = () => blockSheet(r));

@@ -3,7 +3,7 @@
 'use strict';
 
 /* ================= أدوات ================= */
-const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, daysText, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, standalone, installCard, latin, phoneNo, emailError, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
+const { FEATURES, featureOn, $, $$, esc, fmt, money, uuid, store, WHATSAPP, daysText, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, standalone, installCard, latin, phoneNo, emailError, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
 
 function startOf(period) {
@@ -101,6 +101,15 @@ const S = {
 };
 const rid = () => S.rest?.id;
 const canWrite = () => S.rest && S.rest.is_active && new Date(S.rest.subscription_ends_at) > new Date();
+// الميزة شغالة بهذا المطعم؟ صاحب المنصة يوقفها من لوحة الإدارة، والبيانات تبقى محفوظة
+const on = k => featureOn(S.rest?.features_off, k);
+const pageOff = name => FEATURES.find(f => f.pages.includes(name) && !on(f.k));
+// أي رابط لصفحة موقوفة ينخفي، وين ما چان
+function hideOff() {
+  let el = $('#off-links'); if (!el) { el = document.createElement('style'); el.id = 'off-links'; document.head.appendChild(el); }
+  const css = FEATURES.filter(f => !on(f.k)).flatMap(f => f.pages).map(p => `a[href="#/${p}"],a[href^="#/${p}/"]`).join(',');
+  el.textContent = css && css + '{display:none!important}';
+}
 const push = makePush({
   flag: () => 'mk-push-on-' + rid(), save: s => API.savePush(rid(), s), onChange: () => render(),
   text: { app: 'مخزني', why: 'حتى يوصلك كل سحب حتى لو التطبيق مسدود', test: 'هيج راح توصلك تنبيهات المخزن ✓', done: 'تمام! إشعارات المخزن راح توصل لهذا الموبايل' },
@@ -146,6 +155,8 @@ function render() {
       shell('', '<div class="empty">لحظة…</div>', { back: '#/home' });
       return S.fresh.then(() => { if (location.hash.replace(/^#\/?/, '') === h) render(); });
     }
+    hideOff();
+    if (pageOff(name)) return stoppedPage(pageOff(name));
     const fn = routes[name] || routes.home;
     return fn(...args);
   }
@@ -402,7 +413,16 @@ async function syncRest(now) {
   S.rest = cur;
   if (cur.is_active && !was.is_active) enterRestaurant();
   const moved = cur.subscription_ends_at !== was.subscription_ends_at && /^#\/(home|more)?$/.test(location.hash);
-  if (cur.is_active !== was.is_active || cur.signup_state !== was.signup_state || canWrite() !== could || moved) render();
+  // ميزة توقفت أو رجعت. الصفحة تنرسم من جديد بس إذا تخصها، حتى ما نقطع كتابته
+  const here = location.hash.split('/')[1], swap = String(cur.features_off) !== String(was.features_off);
+  if (swap) { S.itemsAt = 0; useOf = {}; hideOff(); PH.load(true); }
+  const mine = swap && (/^(home|more|help)?$/.test(here || '') || !!pageOff(here) || !!$('#stopped'));
+  if (cur.is_active !== was.is_active || cur.signup_state !== was.signup_state || canWrite() !== could || moved || mine) render();
+}
+function stoppedPage(f) {
+  shell('more', `<div class="stack" id="stopped"><div class="card empty"><b>${f.t}</b><br>هاي الميزة موقوفة لمطعمك هسه.<br>كل اللي سجلته بيها محفوظ، ويرجع مثل ما هو من تشتغل.</div>
+    <a class="btn block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, `هلا، أريد أشغّل ${f.t} لمطعم ${S.rest.name} (${S.rest.code})`)}">تريدها؟ راسلنا واتساب</a>
+    <a class="btn ghost block" href="#/home">الرئيسية</a></div>`, { back: '#/more', title: f.t });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncRest(); });
 function blockedScreen() {
@@ -564,7 +584,7 @@ routes.home = () => {
     const t = rep.totals, outVal = +t.out_v + +t.waste_v;
     const exp = active.filter(i => i.expiry_date && daysTo(i.expiry_date) <= S.rest.expiry_alert_days).length;
     const days = daysLeft(S.rest);
-    const sells = items.some(i => i.sale_deduct !== null); // سجّل بيع من قبل، فزر البيع يطلع بالرئيسية
+    const sells = on('sales') && items.some(i => i.sale_deduct !== null); // سجّل بيع من قبل، فزر البيع يطلع بالرئيسية
     const path = G.state(start, active), ready = !path || active.some(i => +i.stock > 0); // المطعم الجديد: خطواته بس، وبعد ما يكتب الموجود تطلع القيمة والأزرار
     $('#main').innerHTML = `
       ${RQ.card(asks)}
@@ -577,11 +597,11 @@ routes.home = () => {
         <span class="big num">${money(value)}</span>
         <span class="lbl">${active.length} مادة بالمخزن</span>
       </div>
-      <div class="actions ${sells ? 'four' : ''}">
+      <div class="actions ${['', 'two', '', 'four'][1 + sells + on('count')]}">
         ${sells ? `<a class="action in" href="#/sale">${I.sale}<span>بيع</span></a>` : ''}
         <a class="action in" href="#/move/in">${I.in}<span>استلام</span></a>
         <a class="action out" href="#/move/out">${I.out}<span>سحب</span></a>
-        <a class="action cnt" href="#/count">${I.count}<span>جرد</span></a>
+        ${on('count') ? `<a class="action cnt" href="#/count">${I.count}<span>جرد</span></a>` : ''}
       </div>` : ''}
       ${path ? '' : `<div class="grid2" style="margin-top:12px">
         <div class="card stat"><b class="num">${t.out_n}</b><span>عملية سحب اليوم</span></div>
@@ -590,7 +610,7 @@ routes.home = () => {
         <div class="card stat ${t.waste_n ? 'bad' : ''}"><b class="num">${t.waste_n}</b><span>تالف اليوم</span></div>
       </div>`}
       ${exp ? `<a class="note bad banner" href="#/expiry" style="margin-top:12px;text-decoration:none"><span>⏰ <b>${exp}</b> ${exp > 2 && exp < 11 ? 'مواد' : 'مادة'} صلاحيتها منتهية أو قربت</span><b>شوفها</b></a>` : ''}
-      ${!path && low.length ? `<div class="section-h"><h2>تحتاج طلب من المورد</h2><a href="#/order"><b>سوّي قائمة طلب</b></a></div>
+      ${!path && low.length ? `<div class="section-h"><h2>${on('order') ? 'تحتاج طلب من المورد' : 'مواد قربت تخلص'}</h2><a href="#/order"><b>سوّي قائمة طلب</b></a></div>
       <div class="list">${low.slice(0, 6).map(itemRow).join('')}</div>` : ''}
       ${notifs.length ? `<div class="section-h"><h2>آخر التنبيهات</h2><a href="#/alerts">الكل</a></div>
       <div class="list">${notifs.map(notifRow).join('')}</div>` : path ? '' : '<p class="small muted center" style="margin:18px 0 0">ماكو تنبيهات بعد. أول ما أحد يسحب شي راح يوصلك هنا.</p>'}`;
@@ -659,19 +679,20 @@ async function loadSups(force) {
   return S.sups;
 }
 const supOptions = sel => S.sups.filter(s => !s.archived || s.id === sel).map(s => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
-async function itemForm(it = {}) {
+// after: ينفتح من الفاتورة، والكمية تجي منها مو من هنا
+async function itemForm(it = {}, after) {
   try { await loadSups(); } catch { /* النموذج يفتح بدون قائمة الموردين */ }
   const cats = [...new Set(S.items.map(i => i.category))];
   const isNew = !it.id;
   sheet(`<h3>${isNew ? 'مادة جديدة' : 'تعديل ' + esc(it.name)}</h3>
-    ${isNew ? '<p class="small" style="margin-top:-6px">عندك مواد هواي؟ <a href="#/import" id="i-imp"><b>استوردها من Excel</b></a></p>' : ''}
+    ${isNew && !after ? '<p class="small" style="margin-top:-6px">عندك مواد هواي؟ <a href="#/import" id="i-imp"><b>استوردها من Excel</b></a></p>' : ''}
     <form class="stack" id="itf" novalidate>
       <label class="f">اسم المادة<input class="input" id="i-name" required maxlength="60" value="${esc(it.name || '')}"></label>
       <div class="row2">
         <label class="f">القسم<input class="input" id="i-cat" list="cats" maxlength="30" value="${esc(it.category || '')}"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
         <label class="f">الوحدة<input class="input" id="i-unit" list="units" maxlength="15" value="${esc(it.unit || 'كيلو')}"><datalist id="units">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist></label>
       </div>
-      ${isNew ? `<div class="row2"><label class="f">الكمية الموجودة هسه<small>رصيد افتتاحي</small><input class="input" id="i-open" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+      ${isNew && !after ? `<div class="row2"><label class="f">الكمية الموجودة هسه<small>رصيد افتتاحي</small><input class="input" id="i-open" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
         <label class="f">تنتهي صلاحيتها<small>اختياري</small><input class="input" id="i-exp" type="date"></label></div>` : ''}
       <div class="row2">
         <label class="f">سعر الوحدة<input class="input" id="i-cost" type="number" inputmode="decimal" min="0" step="any" value="${it.cost_price ?? ''}" placeholder="0"></label>
@@ -702,7 +723,7 @@ async function itemForm(it = {}) {
         const open = +($('#i-open')?.value || 0);
         if (isNew && open > 0) await API.move(rid(), { item_id: saved.id, type: 'in', qty: open, reason: 'رصيد افتتاحي', expiry_date: $('#i-exp').value });
         closeSheet(); toast(isNew ? 'انضافت المادة ✓' : 'انحفظ ✓', 'ok');
-        S.itemsAt = 0; render();
+        S.itemsAt = 0; after ? after(saved) : render();
       });
     };
   });
@@ -778,11 +799,11 @@ routes.item = async id => {
         <div class="qr-box" style="padding:0"><div class="qr" style="width:180px">${qrSvg(BASE + '#/q/' + it.id)}</div>
         <p class="small muted" style="margin:0">صوّره بكاميرة أي موبايل، فتنفتح المادة للسحب مباشرة</p></div>
         <div class="row2" style="margin-top:10px"><button class="btn sm" id="bcpr">🖨️ طباعة ملصق</button><button class="btn ghost sm" id="ed">${I.edit} تعديل المادة</button></div>
-        ${canWrite() ? '<button class="btn ghost sm block" id="pho" style="margin-top:10px">📷 صورة المادة</button>' : ''}
+        ${canWrite() && on('photos') ? '<button class="btn ghost sm block" id="pho" style="margin-top:10px">📷 صورة المادة</button>' : ''}
       </div>
       ${batches.length || (undated > 0 && canWrite()) ? `<div class="section-h"><h2>الصلاحيات</h2>${undated > 0 && canWrite() ? '<button class="btn ghost sm" id="bt-add">+ تاريخ</button>' : ''}</div>
       <div class="list">${batches.map(b => batchRow({ ...b, items: it }, false)).join('')}${undated > 0 ? `<div class="row" style="cursor:default"><div class="main"><b>بدون تاريخ</b></div><b class="num">${fmt(undated)} <small>${esc(it.unit)}</small></b></div>` : ''}</div>` : ''}
-      ${prices.length ? `<div class="section-h"><h2>أسعار الشراء</h2></div><div class="list">${prices.map(p => `<a class="row" href="#/invoice/${p.invoice_id}"><div class="main"><b>${esc(p.purchase_invoices.suppliers.name)}</b><span><span class="num">${dayText(p.purchase_invoices.invoice_date)}</span> · ${fmt(p.qty)} ${esc(it.unit)}</span></div><div class="end"><b class="num">${cost(p)}</b>${priceDiff(p.prev_cost, p.unit_cost)}</div></a>`).join('')}</div>` : ''}
+      ${prices.length && on('purchases') ? `<div class="section-h"><h2>أسعار الشراء</h2></div><div class="list">${prices.map(p => `<a class="row" href="#/invoice/${p.invoice_id}"><div class="main"><b>${esc(p.purchase_invoices.suppliers.name)}</b><span><span class="num">${dayText(p.purchase_invoices.invoice_date)}</span> · ${fmt(p.qty)} ${esc(it.unit)}</span></div><div class="end"><b class="num">${cost(p)}</b>${priceDiff(p.prev_cost, p.unit_cost)}</div></a>`).join('')}</div>` : ''}
       <div class="section-h"><h2>حركات المادة</h2></div>
       <div class="list">${moves.length ? moves.map(m => moveRow(m, true)).join('') : '<div class="empty">ماكو حركات</div>'}</div>`;
     bindMoveRows(moves);
@@ -1063,7 +1084,7 @@ routes.team = async () => {
         <div class="row2"><button class="btn ghost sm" id="cp">نسخ رابط الدخول</button><button class="btn ghost sm" id="qr">${I.qr} QR للموظفين</button></div>
       </div>
       <div class="section-h"><h2>الموظفين (${list.length})</h2></div>
-      <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.can_sell ? ' · يسجل البيع' : ''}${s.must_ask ? ' · يطلب موافقة' : ''}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
+      <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.can_sell && on('sales') ? ' · يسجل البيع' : ''}${s.must_ask && on('requests') ? ' · يطلب موافقة' : ''}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
       <div class="section-h"><h2>المدراء (${mems.length})</h2>${isOwner && canWrite() ? '<button class="btn ghost sm" id="inv">+ دعوة مدير</button>' : ''}</div>
       <div class="list">${mems.map(m => `<div class="row" style="cursor:default"><span class="icon-btn" style="border:0;background:var(--bg)">${I.shield}</span><div class="main"><b>${esc(m.display_name)}</b><span dir="ltr" style="text-align:right">${esc(m.email)}</span></div>${m.role === 'owner' ? '<span class="pill ok">صاحب المطعم</span>' : isOwner ? `<button class="btn ghost sm" data-rm="${m.user_id}">شيل</button>` : '<span class="pill">مدير</span>'}</div>`).join('')}</div>
       <p class="small muted">المدير يشوف كلشي ويوصله الإشعارات مثلك، بس ما يگدر يضيف أو يشيل مدراء.</p>
@@ -1092,8 +1113,8 @@ function staffForm(s = {}) {
     <form class="stack" id="sf" novalidate>
       <label class="f">الاسم<input class="input" id="s-name" required maxlength="40" value="${esc(s.name || '')}"></label>
       <label class="f">الصلاحية<select class="input" id="s-role"><option value="worker">موظف — سحب وتالف فقط</option><option value="storekeeper" ${s.role === 'storekeeper' ? 'selected' : ''}>أمين مخزن — سحب واستلام</option></select></label>
-      <label class="switch"><span><b>يسجل البيع</b><br><small class="muted">يكتب شكد انباع من كل أكلة. يشوف سعر البيع بس، وما يشوف الكلفة والربح</small></span><input type="checkbox" id="s-sell" ${s.can_sell ? 'checked' : ''}></label>
-      <label class="switch"><span><b>يطلب موافقة قبل ما يسحب</b><br><small class="muted">يدزلك طلب بالمواد، وتوافق أو ترفض من موبايلك. وما تنقص من المخزن إلا بعد موافقتك</small></span><input type="checkbox" id="s-ask" ${s.must_ask ? 'checked' : ''}></label>
+      ${on('sales') ? `<label class="switch"><span><b>يسجل البيع</b><br><small class="muted">يكتب شكد انباع من كل أكلة. يشوف سعر البيع بس، وما يشوف الكلفة والربح</small></span><input type="checkbox" id="s-sell" ${s.can_sell ? 'checked' : ''}></label>` : ''}
+      ${on('requests') ? `<label class="switch"><span><b>يطلب موافقة قبل ما يسحب</b><br><small class="muted">يدزلك طلب بالمواد، وتوافق أو ترفض من موبايلك. وما تنقص من المخزن إلا بعد موافقتك</small></span><input type="checkbox" id="s-ask" ${s.must_ask ? 'checked' : ''}></label>` : ''}
       <label class="f">${isNew ? 'الرمز السري' : 'رمز سري جديد'} <small>(4 إلى 6 أرقام، مو سهل مثل 1234${isNew ? '' : '، اتركه فارغ إذا ما تريد تغيره'})</small><input class="input num" id="s-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></label>
       ${!isNew ? `<label class="switch"><span><b>الحساب فعّال</b><br><small class="muted">إذا طفيته الموظف ما يگدر يدخل</small></span><input type="checkbox" id="s-act" ${s.active ? 'checked' : ''}></label>` : ''}
       <div id="s-err"></div>
@@ -1105,12 +1126,13 @@ function staffForm(s = {}) {
       const err = m => { $('#s-err').innerHTML = `<div class="err">${esc(m)}</div>`; };
       if (name.length < 2) return err('اكتب اسم الموظف');
       if ((isNew || pin) && !/^\d{4,6}$/.test(pin)) return err('الرمز لازم 4 إلى 6 أرقام');
-      const sell = $('#s-sell').checked;
+      // الميزة الموقوفة ما يطلع زرها، فاختياره القديم يبقى
+      const sell = $('#s-sell')?.checked ?? !!s.can_sell, ask = $('#s-ask')?.checked ?? !!s.must_ask;
       busy($('#s-go'), async () => {
-        await API.saveStaff(rid(), { id: s.id, name, role: $('#s-role').value, pin: pin || null, active: isNew ? true : $('#s-act').checked, can_sell: sell, must_ask: $('#s-ask').checked });
+        await API.saveStaff(rid(), { id: s.id, name, role: $('#s-role').value, pin: pin || null, active: isNew ? true : $('#s-act').checked, can_sell: sell, must_ask: ask });
         closeSheet(); toast(isNew ? `انضاف ${name}. بلّغه برمزه وكود المطعم ${S.rest.code}` : 'انحفظ ✓', 'ok');
         // أول ما تنفتح الصلاحية، المدير يحدد المواد اللي تنقص ويه بيع الموظف
-        if (sell && !s.can_sell) go('#/deduct'); else routes.team();
+        if (sell && !s.can_sell && on('sales')) go('#/deduct'); else routes.team();
       });
     };
   });
@@ -1370,7 +1392,7 @@ async function staffHome(args) {
       <button class="btn block scan-big" id="sscan">📷 مسح QR</button>
       <div class="seg">${['out', 'waste', ...(roleIn ? ['in'] : [])].map(t => `<button class="${t} ${sType === t ? 'on' : ''}" data-t="${t}">${t === 'out' && RQ.asks() ? 'طلب' : TYPE[t].t}</button>`).join('')}</div>
       ${ask ? RQ.mine() : ''}
-      ${sType === 'waste' && info?.dishes.length ? '<a class="note banner" href="#/s/waste" style="text-decoration:none"><span>أكلة جاهزة خربت؟</span><b>سجّل الأكلة</b></a>' : ''}
+      ${sType === 'waste' && info?.dishes.length && info.spoil !== false ? '<a class="note banner" href="#/s/waste" style="text-decoration:none"><span>أكلة جاهزة خربت؟</span><b>سجّل الأكلة</b></a>' : ''}
       <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(sQ)}" autocomplete="off"></div>
       ${cats.length > 1 ? `<div class="chips"><button class="chip ${!sCat ? 'on' : ''}" data-c="">الكل</button>${cats.map(c => `<button class="chip ${sCat === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
       <div class="tiles">${list.map(i => { const st = +i.stock <= 0 ? 'zero' : (+i.min_qty > 0 && +i.stock <= +i.min_qty ? 'low' : ''); return `<button class="tile ${st} ${box[i.id] ? 'picked' : ''}" data-i="${i.id}">${PH.tag(i)}<b>${esc(i.name)}</b><span><span class="num">${fmt(i.stock)}</span> ${esc(i.unit)}</span>${box[i.id] ? `<span class="pill">تطلب <span class="num">${fmt(box[i.id])}</span></span>` : ''}</button>`; }).join('') || '<div class="empty">ماكو مواد</div>'}</div>
@@ -1539,32 +1561,32 @@ window.addEventListener('offline', queueBar);
 setInterval(flushQueue, 30000);
 
 /* ================= الموردين والفواتير والطلب والصلاحيات (purchases.js) ================= */
-window.MKPurchases({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, copy, failBox, canWrite, itemCost, loadItems, loadSups, itemForm,
+window.MKPurchases({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, copy, failBox, canWrite, itemCost, loadItems, loadSups, itemForm,
   isoDay, dayText, daysTo, dateStr, batchRow, bindBatchRows, scanBarcode, findByCode, saveFile, fileName, printDoc, docTable, stockState, priceDiff });
 
 /* ================= الوصفات وكلفة الأكل (recipes.js) ================= */
-window.MKRecipes({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS });
+window.MKRecipes({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS });
 
 /* ================= المبيعات (sales.js) ================= */
 const MKS = window.MKSales({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, saveFile, fileName,
   isoDay, dayText, dateStr, timeStr, rangeBar, bindRange, rangeOf });
 
 /* ================= طلبات المطبخ (requests.js) ================= */
-const RQ = window.MKRequests({ $, $$, S, API, routes, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, beep, failBox, canWrite, loadItems, dateStr, ago: UI.ago,
+const RQ = window.MKRequests({ on, $, $$, S, API, routes, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, beep, failBox, canWrite, loadItems, dateStr, ago: UI.ago,
   MKS, send: sendOrQueue, waiting: () => myQueue().filter(m => m.type === 'ask'),
   sync: () => syncStaffItems().then(refreshStaffStock), redraw: () => { if ($('.tiles') && document.activeElement?.id !== 'q') staffHome.redraw(); } });
 
 /* ================= الجرد وكشف النقص (count.js) ================= */
-window.MKCounts({ $, $$, S, API, routes, esc, fmt, money, uuid, store, rid, go, shell, sheet, confirmBox, busy, toast, failBox, canWrite, loadItems, saveFile, fileName, isoDay, dayText, dateStr });
+window.MKCounts({ on, $, $$, S, API, routes, esc, fmt, money, uuid, store, rid, go, shell, sheet, confirmBox, busy, toast, failBox, canWrite, loadItems, saveFile, fileName, isoDay, dayText, dateStr });
 
 /* ================= المصاريف والربح الصافي (profit.js) ================= */
 window.MKProfit({ $, $$, S, API, routes, I, esc, money, uuid, rid, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, saveFile, fileName, isoDay, dayText });
 
 /* ================= الفروع (branches.js) وصور المواد (photos.js) والدفع (pay.js) والشرح (guide.js) وحذف الحساب (account.js) ================= */
-window.MKBranches({ switchRest, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr, isoDay, dayText, saveFile, fileName });
+window.MKBranches({ featureOn, switchRest, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr, isoDay, dayText, saveFile, fileName });
 const PH = window.MKPhotos({ $, $$, S, API, esc, rid, sheet, closeSheet, confirmBox, busy, toast });
 window.MKPay({ $, $$, S, API, routes, I, esc, money, store, rid, shell, confirmBox, busy, toast, failBox, copy, saveFile, qrSvg, qrPng, WHATSAPP, dayText, isoDay, dateStr, daysLeft, daysText });
-const G = window.MKGuide({ RQ, $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, TEMPLATES, SUMMARY_HOURS });
+const G = window.MKGuide({ on, pageOff, RQ, $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, TEMPLATES, SUMMARY_HOURS });
 const AC = window.MKAccount({ $, S, API, routes, esc, shell, confirmBox, busy, toast, failBox, dayText, isoDay });
 
 /* ================= صفحة التعريف والدعوات (landing.js) ================= */
