@@ -280,6 +280,7 @@ function ownerAuth(mode) {
     <p class="muted small center" style="margin-top:18px">
       ${sign ? 'عندك حساب؟ <a href="#/login"><b>سجّل دخول</b></a>' : `ما عندك حساب؟ <a href="#/signup"><b>${inv ? 'سوّ حساب' : 'سجّل مطعمك'}</b></a> · <a href="#" id="forgot">نسيت كلمة السر</a>`}
     </p>
+    ${inv ? '' : `<a class="btn ghost block" href="#/staff-login" style="margin-top:14px">${I.user} إنت موظف؟ ادخل من هنا</a>`}
   </div>`;
   if (sign && !inv) { LP.inviteField($('#a-gift')); signupNote($('#a-lead'), $('#f')); }
   const err = m => { $('#a-err').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
@@ -499,11 +500,11 @@ function onboard() {
   };
 }
 let leaving = false;
-async function ownerLogout() {
+const ownerLogout = e => busy(e.currentTarget, async () => {
   leaving = true;
   try { if (S.rest) await push.off(); await API.signOut(); } finally { leaving = false; }
   forget(); go('#/');
-}
+});
 // يمسح كل بيانات المدير من الجهاز
 function forget() {
   PH.clear(); store.del('mk-otp'); store.del('mk-rests'); store.del('mk-views'); store.del('mk-pay'); store.del('mk-rid'); API.unlisten();
@@ -1104,6 +1105,8 @@ routes.team = async () => {
         <span class="muted small">كود المطعم لدخول الموظفين</span>
         <span class="code-big">${esc(S.rest.code)}</span>
         <div class="row2"><button class="btn ghost sm" id="cp">نسخ رابط الدخول</button><button class="btn ghost sm" id="qr">${I.qr} QR للموظفين</button></div>
+        <a class="btn block" href="#/staff-login/${esc(S.rest.code)}">${I.user} افتح صفحة الموظف هنا</a>
+        <span class="muted small">جرّبها من موبايلك بدون ما تطلع من حسابك. اختار الاسم واكتب رمزه، ومن تضغط خروج ترجع لحسابك.</span>
       </div>
       <div class="section-h"><h2>الموظفين (${list.length})</h2></div>
       <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.can_sell && on('sales') ? ' · يسجل البيع' : ''}${s.must_ask && on('requests') ? ' · يطلب موافقة' : ''}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
