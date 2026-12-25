@@ -2,12 +2,12 @@
    الصلاحية يفحصها السيرفر بكل طلب (private.is_platform_admin)، وهذا الملف واجهة بس. */
 (function () {
 'use strict';
-const { FEATURES, featureOn, $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, latin, waLink, swReady, makePush, loadScript, qrSvg, daysText } = window.UI;
+const { FEATURES, featureOn, $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, latin, waLink, swReady, makePush, loadScript, qrSvg, daysText } = window.UI;
 const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
 const PAID = { monthly: ['شهر', 30], yearly: ['سنة', 365] };
 const day = d => new Date(d).toLocaleDateString('en-GB');
 const subText = s => `${s.is_active ? '' : '🔒 محظور · '}${PLANS[s.plan] || s.plan} لحد ${day(s.subscription_ends_at)}`;
-let on = false, email = '', unread = 0, run = 0, loadedAt = 0, gate = 'off'; // on: داخل كإدارة، gate: 'on' إذا الرمز الثاني مفعّل
+let on = false, email = '', unread = 0, unreadChat = 0, run = 0, loadedAt = 0, gate = 'off'; // on: داخل كإدارة، gate: 'on' إذا الرمز الثاني مفعّل
 let A = { st: null, list: [], probs: [], errs: [], accounts: [], bill: null, signups: [], mode: 'review', follow: [], gift: 0, feat: { off: {}, new_off: [] } }, query = '', filter = 'all';
 const push = makePush({
   flag: () => 'mk-panel-push', save: s => API.savePush(null, s), onChange: () => render(),
@@ -135,15 +135,16 @@ function account() {
 }
 
 /* ================= الهيكل والتنقل ================= */
-const TABS = [['list', 'المطاعم', I.box], ['messages', 'الرسائل', I.send], ['alerts', 'التنبيهات', I.bell], ['problems', 'المشاكل', I.warn], ['ai', 'المساعد', I.chat]];
+const TABS = [['list', 'المطاعم', I.box], ['messages', 'الرسائل', I.mail], ['alerts', 'التنبيهات', I.bell], ['problems', 'المشاكل', I.warn], ['ai', 'المساعد', I.chat]];
 const tabNow = () => { const t = location.hash.split('/')[1]; return TABS.some(x => x[0] === t) ? t : 'list'; };
 function go(h) { if (location.hash === h) render(); else location.hash = h; }
+const badge = (k, n) => `<span class="badge ${n ? '' : 'hide'}" data-${k}>${n > 99 ? '99+' : n}</span>`;
 function shell(tab) {
   $('#app').innerHTML = `<div class="shell">
     <header class="topbar"><img src="icons/icon-192.png" width="40" height="40" alt=""><div class="title"><b>إدارة مخزني</b><span>${TABS.find(t => t[0] === tab)[1]}</span></div>
       <button class="icon-btn" id="acc" aria-label="حسابي">${I.user}</button></header>
     <main id="main"><div class="empty">لحظة…</div></main></div>
-  <nav class="nav">${TABS.map(([k, t, ic]) => `<a href="#/${k}" class="${k === tab ? 'on' : ''}">${ic}<span>${t}</span>${k === 'alerts' ? `<span class="badge ${unread ? '' : 'hide'}" data-unread>${unread}</span>` : ''}</a>`).join('')}</nav>`;
+  <nav class="nav">${TABS.map(([k, t, ic]) => `<a href="#/${k}" class="${k === tab ? 'on' : ''}">${ic}<span>${t}</span>${{ alerts: badge('unread', unread), messages: badge('chats', unreadChat) }[k] || ''}</a>`).join('')}</nav>`;
   $('#acc').onclick = account;
   window.scrollTo(0, 0);
 }
@@ -164,7 +165,7 @@ async function render() {
   const tab = tabNow(), arg = location.hash.split('/')[2], me = ++run;
   shell(tab);
   try {
-    const [extra] = await Promise.all([tab === 'alerts' ? API.adminAlerts() : tab === 'messages' ? API.adminMessages() : null, ['alerts', 'ai'].includes(tab) ? null : load()]);
+    const [extra] = await Promise.all([tab === 'alerts' ? API.adminAlerts() : tab !== 'messages' ? null : !arg ? API.adminChats() : arg === 'all' ? API.adminMessages() : API.adminChat(arg), ['alerts', 'ai'].includes(tab) || (tab === 'messages' && arg && arg !== 'all') ? null : load()]);
     if (me !== run || !on) return; // انتقل لصفحة ثانية قبل ما توصل البيانات
     ({ list: drawHome, messages: drawMessages, alerts: drawAlerts, problems: drawProblems, ai: drawAI })[tab](extra, arg);
   } catch (e) {
@@ -174,12 +175,13 @@ async function render() {
   }
 }
 async function refreshUnread() {
-  try { unread = await API.adminUnread(); } catch { /* ignore */ }
-  $$('[data-unread]').forEach(b => { b.textContent = unread > 99 ? '99+' : unread; b.classList.toggle('hide', !unread); });
+  try { [unread, unreadChat] = await Promise.all([API.adminUnread(), API.adminChatUnread()]); } catch { /* ignore */ }
+  for (const [k, n] of [['unread', unread], ['chats', unreadChat]]) $$(`[data-${k}]`).forEach(b => { b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hide', !n); });
 }
 // نحدّث الصفحة لحالها بس إذا ما راح نقطع شغله
-const idle = () => on && ['list', 'alerts'].includes(tabNow()) && !$('.backdrop') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+const idle = () => on && (['list', 'alerts'].includes(tabNow()) || location.hash === '#/messages') && !$('.backdrop') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
 function onAlert(n) {
+  if (n.kind === 'chat' && chat?.open && chat.key === n.restaurant_id) { beep(n.severity); chat.refresh().catch(() => {}); return; } // المحادثة مفتوحة گدامه
   refreshUnread(); toast(n.body, n.severity === 'danger' ? 'danger' : 'ok', n.title); beep(n.severity);
   if (idle()) render();
 }
@@ -430,7 +432,7 @@ async function openRest(id) {
         <p class="small muted" style="margin:0">الصورة لحالها ما تكفي. افتح تطبيق الدفع وتأكد إن الفلوس دخلت حسابك.</p>
         <div class="row2"><button class="btn" id="cl-ok">وصلت، فعّله</button><button class="btn ghost" id="cl-no">ما وصلت</button></div></div>` : ''}
       <div class="grid2" style="margin-bottom:10px">
-        <a class="btn ghost sm" href="#/messages/${r.id}">${I.send} رسالة</a>
+        <a class="btn ghost sm" href="#/messages/${r.id}">${I.mail} مراسلة</a>
         ${r.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(r.phone)}">${I.chat} واتساب</a>` : ''}
         ${r.is_active ? '<button class="btn danger sm" id="ban">🔒 حظر المطعم</button>' : '<button class="btn sm" id="unban">🔓 فك الحظر</button>'}
       </div>
@@ -517,14 +519,36 @@ function drawAlerts(list) {
 const TARGETS = { all: 'كل المطاعم', paid: 'المشتركين', trial: 'التجريبي', expired: 'المنتهي اشتراكهم' };
 const MSG_TPL = [['تحديث جديد', 'تحديث جديد بمخزني', 'نزل تحديث جديد. سد التطبيق وافتحه من جديد حتى يوصلك.\nالجديد: '], ['تذكير بالدفع', 'تذكير بالاشتراك', 'اشتراككم قرب يخلص. افتحوا الإعدادات واضغطوا "السعر وطريقة الدفع"، أو تواصلوا ويانا واتساب: ' + WHATSAPP],
   ['صيانة', 'صيانة قصيرة', 'التطبيق راح يتوقف شوية للصيانة. بياناتكم محفوظة.']];
-function drawMessages(log, rid) {
-  const one = A.list.find(r => r.id === rid);
+const openChat = window.MKChat({ $, $$, esc, uuid, toast, busy });
+let chat = null;
+// #/messages المحادثات، و #/messages/all رسالة جماعية، و #/messages/رقم المطعم محادثته
+const drawMessages = (data, arg) => arg === 'all' ? drawBroadcast(data) : arg ? drawThread(data, arg) : drawChats(data);
+function drawChats(list) {
+  $('#main').innerHTML = `${push.banner()}<div class="row2" style="margin-bottom:14px"><button class="btn" id="c-new">${I.edit} محادثة جديدة</button><a class="btn ghost" href="#/messages/all">${I.send} رسالة جماعية</a></div>
+    <div class="list">${list.map(c => `<a class="row ${c.unread ? 'unread' : ''}" href="#/messages/${c.id}"><div class="main" style="min-width:0"><b>${esc(c.name)}</b><span class="cut">${c.admin ? 'إنت: ' : ''}${esc(c.body)}</span></div><div class="end"><span class="small muted">${ago(c.at)}</span>${c.unread ? `<span class="pill bad num">${fmt(c.unread)}</span>` : ''}</div></a>`).join('')
+      || '<div class="empty">ماكو محادثات بعد.<br>أول ما يكتبلك مطعم تطلع رسالته هنا، وتگدر إنت تبدي ويا أي مطعم.</div>'}</div>`;
+  push.bind();
+  $('#c-new').onclick = () => {
+    const all = A.list.filter(r => r.is_active);
+    sheet(`<h3>ويا أي مطعم؟</h3><input class="input" id="c-q" type="search" placeholder="اسم المطعم أو الكود" aria-label="بحث"><div class="list" id="c-l" style="margin-top:10px"></div>`, el => {
+      const draw = () => { const q = $('#c-q', el).value.trim().toLowerCase(); $('#c-l', el).innerHTML = all.filter(r => !q || (r.name + ' ' + r.code).toLowerCase().includes(q)).slice(0, 50).map(r => `<a class="row" href="#/messages/${r.id}"><div class="main"><b>${esc(r.name)}</b><span class="num">${esc(r.code)}</span></div></a>`).join('') || '<div class="empty">ماكو مطعم بهذا الاسم</div>'; };
+      $('#c-q', el).oninput = draw; draw();
+    });
+  };
+}
+async function drawThread(p, id) {
+  $('#main').innerHTML = `<div class="talk-head"><a class="icon-btn" href="#/messages" aria-label="رجوع">${I.back}</a><div class="main"><b>${esc(p.name)}</b><span class="small muted">${p.push ? 'توصله رسالتك إشعار على الموبايل' : 'ما مشغّل إشعارات الموبايل، فيشوف رسالتك من يفتح التطبيق'}</span></div><button class="btn ghost sm" id="c-rest">تفاصيل</button></div><div id="cbox"></div>`;
+  $('#c-rest').onclick = () => openRest(id);
+  chat = await openChat($('#cbox'), { key: id, admin: true, first: p, stop: p.stop, load: before => API.adminChat(id, before), send: (text, cid) => API.adminChatSend(id, text, cid), seen: refreshUnread,
+    quick: [['شلون أساعدك؟', 'هلا بيك، شلون أگدر أساعدك؟'], ['تم الحل', 'تم حل المشكلة ✓ إذا بعدها موجودة اكتبلي.'], ['شلون التجربة؟', 'هلا، شلون وياكم مخزني؟ إذا أكو شي صعب عليكم اكتبولي وأساعدكم.']],
+    empty: 'ماكو رسائل بعد. اكتب أول رسالة وتوصل لمدير المطعم.' });
+}
+function drawBroadcast(log) {
   const active = A.list.filter(r => r.is_active), left = r => new Date(r.subscription_ends_at) > new Date();
   const count = t => active.filter(r => t === 'all' || (t === 'expired' ? !left(r) : left(r) && (r.plan === 'trial') === (t === 'trial'))).length;
-  $('#main').innerHTML = `<form class="card stack" id="mf">
-      <h2 style="font-size:18px">رسالة للمطاعم</h2><p class="small muted" style="margin:0">توصل لتنبيهات المدير داخل التطبيق، ولموبايله إذا مشغّل الإشعارات.</p>
-      <label class="f">لمن؟<select class="input" id="m-to">${Object.entries(TARGETS).map(([k, t]) => `<option value="${k}">${t} (${count(k)})</option>`).join('')}
-        ${active.length ? `<optgroup label="مطعم واحد">${active.map(r => `<option value="${r.id}" ${r === one ? 'selected' : ''}>${esc(r.name)} · ${esc(r.code)}</option>`).join('')}</optgroup>` : ''}</select></label>
+  $('#main').innerHTML = `<div class="talk-head"><a class="icon-btn" href="#/messages" aria-label="رجوع">${I.back}</a><div class="main"><b>رسالة جماعية</b><span class="small muted">توصل لتنبيهات المدراء، ولموبايلهم إذا مشغّلين الإشعارات</span></div></div>
+    <form class="card stack" id="mf">
+      <label class="f">لمن؟<select class="input" id="m-to">${Object.entries(TARGETS).map(([k, t]) => `<option value="${k}">${t} (${count(k)})</option>`).join('')}</select></label>
       <div class="chips">${MSG_TPL.map(([t], i) => `<button type="button" class="chip" data-mt="${i}">${t}</button>`).join('')}</div>
       <label class="f">العنوان<input class="input" id="m-t" required minlength="2" maxlength="80"></label>
       <label class="f">الرسالة<textarea class="input" id="m-b" rows="4" required minlength="2" maxlength="600"></textarea></label>
@@ -534,9 +558,9 @@ function drawMessages(log, rid) {
   $$('[data-mt]').forEach(b => b.onclick = () => { const [, t, x] = MSG_TPL[b.dataset.mt]; $('#m-t').value = t; $('#m-b').value = x; $('#m-b').focus(); });
   $('#mf').onsubmit = async e => {
     e.preventDefault();
-    const to = $('#m-to').value, group = to in TARGETS, title = $('#m-t').value, body = $('#m-b').value;
-    if (!await confirmBox(`ترسل "${title.trim()}" ${group ? `لـ${TARGETS[to]} (${count(to)})` : 'لمطعم ' + active.find(r => r.id === to).name}؟`, 'إرسال')) return;
-    busy($('#m-go'), async () => { const n = await API.adminSend(title, body, group ? to : 'one', group ? null : to); toast(`وصلت لـ${n === 1 ? 'مطعم واحد' : fmt(n) + (n < 11 ? ' مطاعم' : ' مطعم')} ✓`, 'ok'); go('#/messages'); });
+    const to = $('#m-to').value, title = $('#m-t').value, body = $('#m-b').value;
+    if (!await confirmBox(`ترسل "${title.trim()}" لـ${TARGETS[to]} (${count(to)})؟`, 'إرسال')) return;
+    busy($('#m-go'), async () => { const n = await API.adminSend(title, body, to, null); toast(`وصلت لـ${n === 1 ? 'مطعم واحد' : fmt(n) + (n < 11 ? ' مطاعم' : ' مطعم')} ✓`, 'ok'); go('#/messages/all'); });
   };
 }
 

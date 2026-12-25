@@ -455,6 +455,8 @@ async function refreshUnread() {
   $$('[data-unread]').forEach(b => { b.textContent = S.unread > 99 ? '99+' : S.unread; b.classList.toggle('hide', !S.unread); });
 }
 function onLiveNotification(n) {
+  if (n.kind === 'chat' && chat?.open && chat.key === n.restaurant_id) { beep(n.severity); chat.refresh().catch(() => {}); return; } // يشوفها هسه
+  if (n.kind === 'chat') $('#m-chat')?.classList.remove('hide');
   S.unread++; refreshUnread();
   toast(n.body, n.severity === 'danger' ? 'danger' : '', n.title);
   beep(n.severity);
@@ -628,6 +630,7 @@ function bindNotifRows() {
   $$('[data-n]').forEach(b => b.onclick = async () => {
     const read = b.classList.contains('unread') && (b.classList.remove('unread'), API.markRead(rid(), b.dataset.n).catch(() => {}).then(refreshUnread));
     if (b.dataset.k === 'request') return go('#/requests');
+    if (b.dataset.k === 'chat') return go('#/chat');
     await read;
   });
 }
@@ -1006,6 +1009,7 @@ routes.more = () => {
   const days = daysLeft(S.rest);
   shell('more', `<div class="stack"><a class="row card" href="#/help"><span class="icon-btn flat">${I.help}</span><div class="main"><b>شلون أشتغل؟</b><span>شغلك كل يوم، وجواب أسئلتك</span></div></a>
   <a class="row card" href="#/pay"><span class="icon-btn flat">${I.card}</span><div class="main"><b>الاشتراك والدفع</b><span>السعر، والتحويل، وتأكيد الدفع</span></div><span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></a>
+  <a class="row card" href="#/chat"><span class="icon-btn flat">${I.chat}</span><div class="main"><b>راسل الإدارة</b><span>عندك سؤال أو مشكلة؟ اكتبلنا ونجاوبك هنا</span></div><span class="pill warn hide" id="m-chat">رسالة جديدة</span></a>
   ${G.groups()}</div>
   ${S.rests.length > 1 ? `<div class="section-h"><h2>مطاعمي</h2><a href="#/branches"><b>قارن بينهم</b></a></div><div class="list">${S.rests.map(r => `<button class="row" data-rest="${r.id}"><div class="main"><b>${esc(r.name)}</b><span>كود ${esc(r.code)}</span></div>${r.id === rid() ? '<span class="pill ok">الحالي</span>' : r.is_active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('')}</div>` : ''}
   <div class="stack" style="margin-top:16px">
@@ -1014,6 +1018,7 @@ routes.more = () => {
     <a class="small muted center" href="#/account" style="padding:10px">حذف حسابي</a>
   </div>`, { title: 'المزيد' });
   G.bindGroups();
+  if (on('chat')) API.chatUnread(rid()).then(n => $('#m-chat')?.classList.toggle('hide', !n), () => {});
   $$('[data-rest]').forEach(b => b.onclick = () => switchRest(b.dataset.rest));
   $('#out').onclick = ownerLogout;
   $('#newrest').onclick = () => sheet(`<h3>مطعم أو فرع جديد</h3><form class="stack" id="nf"><label class="f">الاسم<input class="input" id="n-name" required maxlength="80"></label><button class="btn block" id="n-go">إنشاء</button></form>`, el => {
@@ -1022,6 +1027,23 @@ routes.more = () => {
       S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r.id); enterRestaurant(); closeSheet(); go('#/home'); trialNote(r);
     }); };
   });
+};
+
+/* ---------- مراسلة الإدارة (chat.js) ---------- */
+const openChat = window.MKChat({ $, $$, esc, uuid, toast, busy });
+let chat = null;
+routes.chat = async id => {
+  // الإشعار ممكن يكون لفرع ثاني
+  if (id && id !== rid()) { const r = S.rests.find(x => x.id === id); if (r) { S.rest = r; enterRestaurant(); } return go('#/chat'); }
+  const r = rid();
+  shell('more', `${push.banner()}<div id="cbox"><div class="empty">لحظة…</div></div>`, { back: '#/more', title: 'راسل الإدارة', sub: S.rests.length > 1 ? S.rest.name : '' });
+  push.bind(); chat = null;
+  const box = $('#cbox');
+  try {
+    const c = await openChat(box, { key: r, admin: false, load: before => API.chat(r, before), send: (text, cid) => API.chatSend(r, text, cid), seen: refreshUnread,
+      empty: '<b>هلا بيك 👋</b><br>اكتب سؤالك أو مشكلتك جوه.<br>توصلنا مباشرة، وجوابنا يطلعلك هنا ويوصلك تنبيه.' });
+    if (c) chat = c;
+  } catch (e) { if (box.isConnected) failBox(e); }
 };
 
 /* ---------- التقارير ---------- */

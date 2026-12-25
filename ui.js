@@ -104,6 +104,7 @@ const I = {
   send: svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>'),
   warn: svg('<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17v.01"/>'),
   chat: svg('<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/>'),
+  mail: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/>'),
   share: svg('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 11H5v10h14V11h-2"/>'),
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.7v.1"/>'),
   check: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
@@ -370,6 +371,7 @@ const FEATURES = [
   { k: 'reports', t: 'التقارير', d: 'المصروف والتالف وأكثر المواد', pages: ['reports'] },
   { k: 'branches', t: 'كل الفروع', d: 'مقارنة الفروع بصفحة وحدة', pages: ['branches'] },
   { k: 'transfer', t: 'النقل بين الفروع', d: 'مواد من فرع لفرع', pages: ['transfer'] },
+  { k: 'chat', t: 'مراسلة الإدارة', d: 'المطعم يكتبلك من التطبيق، وتجاوبه من الرسائل', pages: ['chat'] },
 ];
 const featureOn = (off, k) => ![k, ...(FEATURES.find(f => f.k === k).needs || [])].some(x => off?.includes(x));
 

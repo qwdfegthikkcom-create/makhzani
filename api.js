@@ -314,6 +314,13 @@
       if (id) q = q.eq('id', id);
       ok(await q);
     },
+    /* ===== مراسلة الإدارة ===== */
+    async chat(rid, before) { return ok(await sb.rpc('owner_chat', { p_restaurant_id: rid, p_before: before || null })); }, // {msgs, more}. بدون before تصير مقروءة
+    async chatSend(rid, body, cid) { ok(await sb.rpc('owner_chat_send', { p_restaurant_id: rid, p_body: body, p_client_id: cid })); },
+    async chatUnread(rid) {
+      const { count, error } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('restaurant_id', rid).eq('is_read', false).eq('kind', 'chat');
+      fail(error); return count || 0;
+    },
     _ch: null,
     listen(rid, onNotif) {
       if (API._ch) sb.removeChannel(API._ch);
@@ -370,13 +377,18 @@
     async adminAccounts() { return ok(await sb.rpc('admin_accounts')); },
     async adminSend(title, body, target, rid) { return ok(await sb.rpc('admin_send_message', { p_title: title, p_body: body, p_target: target, p_restaurant_id: rid || null })); },
     async adminMessages() { return ok(await sb.rpc('admin_messages')); },
-    async adminAlerts() { return ok(await sb.from('admin_notifications').select('*').order('created_at', { ascending: false }).limit(100)); },
+    async adminChats() { return ok(await sb.rpc('admin_chats')); },
+    async adminChat(rid, before) { return ok(await sb.rpc('admin_chat', { p_restaurant_id: rid, p_before: before || null })); }, // {msgs, more, name, code, phone, stop, push}
+    async adminChatSend(rid, body, cid) { ok(await sb.rpc('admin_chat_send', { p_restaurant_id: rid, p_body: body, p_client_id: cid })); },
+    async adminChatUnread() { return ok(await sb.rpc('admin_chat_unread')); },
+    // رسائل المطاعم إلها صفحتها وعدّادها، فما تطلع بالتنبيهات
+    async adminAlerts() { return ok(await sb.from('admin_notifications').select('*').neq('kind', 'chat').order('created_at', { ascending: false }).limit(100)); },
     async adminUnread() {
-      const { count, error } = await sb.from('admin_notifications').select('id', { count: 'exact', head: true }).eq('is_read', false);
+      const { count, error } = await sb.from('admin_notifications').select('id', { count: 'exact', head: true }).eq('is_read', false).neq('kind', 'chat');
       fail(error); return count || 0;
     },
     async adminMarkRead(id) {
-      const q = sb.from('admin_notifications').update({ is_read: true }).eq('is_read', false);
+      const q = sb.from('admin_notifications').update({ is_read: true }).eq('is_read', false).neq('kind', 'chat');
       ok(await (id ? q.eq('id', id) : q));
     },
     listenAdmin(onNotif) {
