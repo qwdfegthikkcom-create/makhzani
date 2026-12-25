@@ -2,6 +2,7 @@
 window.MKPay = function (ctx) {
   'use strict';
   const { $, $$, S, API, routes, I, esc, money, store, rid, shell, confirmBox, busy, toast, failBox, copy, saveFile, qrSvg, qrPng, WHATSAPP, dayText, isoDay, dateStr, daysLeft, daysText } = ctx;
+  const HOME = 'https://makhzani.app/';
   const PLAN = { monthly: ['شهر', 'اشتراك شهري'], yearly: ['سنة', 'اشتراك سنوي'], trial: ['', 'فترة التجربة'] };
   const STATE = { pending: ['warn', 'قيد المراجعة'], approved: ['ok', 'تأكد ✓'], rejected: ['bad', 'ما تأكد'] };
   const KEY = 'mk-pay', day = t => dayText(isoDay(new Date(t)));
@@ -28,6 +29,19 @@ window.MKPay = function (ctx) {
     im.src = src;
   });
 
+  // دعوة مطعم ثاني: الأيام تنضاف للاثنين بعد أول دفع من المدعو، والسيرفر هو اللي يضيفها
+  async function inviteCard(id) {
+    if (!S.rest.is_active) return; // الموقوف ما يدعو، والسيرفر يرفضه
+    const v = await API.myInvite(id).catch(() => null), box = $('#p-inv');
+    if (!v || !box || rid() !== id) return;
+    const url = HOME + '?i=' + v.code, days = daysText(v.days);
+    box.innerHTML = `<div class="section-h"><h2>🎁 ادعُ مطعم ثاني</h2></div><div class="card stack">
+      <p style="margin:0">دز رابطك لمطعم تعرفه. أول ما يشترك، ياخذ كل واحد منكم <b>${days}</b> زيادة.</p>
+      <div class="row2"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`أستخدم مخزني لمخزن مطعمي: كل سحب يوصلني تنبيهه على الموبايل. جرّبه 5 أيام مجاناً من هذا الرابط، وإذا اشتركت تاخذ ${days} زيادة:\n${url}`)}">دزه واتساب</a><button type="button" class="btn ghost" id="p-inv-c">نسخ الرابط</button></div>
+      <div class="small muted">الكود: <b class="num" dir="ltr">${esc(v.code)}</b>${v.joined ? `<br>سجّل من دعوتك: ${v.joined === 1 ? 'مطعم واحد' : v.joined === 2 ? 'مطعمين' : `<span class="num">${v.joined}</span> ${v.joined < 11 ? 'مطاعم' : 'مطعم'}`}${v.earned ? ` · ربحت ${daysText(v.earned)}` : ' · بعدهم ما اشتركوا'}` : ''}</div></div>`;
+    $('#p-inv-c').onclick = () => copy(url);
+  }
+
   routes.pay = async () => {
     const id = rid(); let r = S.rest;
     waiting = false;
@@ -52,7 +66,8 @@ window.MKPay = function (ctx) {
           <p class="muted center" style="margin:0">نتأكد من وصول الفلوس، وبعدها يتفعل اشتراكك ويوصلك تنبيه.</p>
           ${info('المدة', PLAN[pend.plan][0])}${pend.amount ? info('المبلغ', `<span class="num">${money(pend.amount)}</span>`) : ''}${pend.ref ? info('رقم العملية', `<span class="num">${esc(pend.ref)}</span>`) : ''}${info('صورة التحويل', pend.has_receipt ? 'وصلت ✓' : 'ماكو')}${info('انرسل', dateStr(pend.created_at))}
           <a class="btn block" target="_blank" rel="noopener" href="${wa(`هلا، دزيت طلب تأكيد دفع لمطعم ${r.name} (${r.code})`)}">استعجلنا بالواتساب</a>
-          <button class="btn ghost block" id="p-no">إلغاء الطلب</button></div>${history}</div>`;
+          <button class="btn ghost block" id="p-no">إلغاء الطلب</button></div>${history}<div id="p-inv"></div></div>`;
+      inviteCard(id);
       $('#p-no').onclick = async () => {
         if (await confirmBox('تلغي طلب تأكيد الدفع؟', 'إلغاء الطلب', true, 'إذا حوّلت الفلوس لا تلغيه.')) busy($('#p-no'), async () => { await API.cancelPayment(pend.id); toast('انلغى الطلب', ''); routes.pay(); });
       };
@@ -80,7 +95,8 @@ window.MKPay = function (ctx) {
           <div id="p-e"></div>
           <button class="btn block" id="p-go">دز للتأكيد</button>
           <p class="small muted center" style="margin:0">الاشتراك يتفعل بعد ما نتأكد من وصول الفلوس.</p></div>
-      </form>${history}</div>`;
+      </form>${history}<div id="p-inv"></div></div>`;
+    inviteCard(id);
 
     const err = m => { $('#p-e').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
     const keep = () => store.set(KEY, { plan: d.plan, ref: d.ref });

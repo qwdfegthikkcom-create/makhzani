@@ -2,13 +2,13 @@
    الصلاحية يفحصها السيرفر بكل طلب (private.is_platform_admin)، وهذا الملف واجهة بس. */
 (function () {
 'use strict';
-const { $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, latin, waLink, swReady, makePush, loadScript, qrSvg } = window.UI;
+const { $, $$, esc, fmt, money, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, latin, waLink, swReady, makePush, loadScript, qrSvg, daysText } = window.UI;
 const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
 const PAID = { monthly: ['شهر', 30], yearly: ['سنة', 365] };
 const day = d => new Date(d).toLocaleDateString('en-GB');
 const subText = s => `${s.is_active ? '' : '🔒 محظور · '}${PLANS[s.plan] || s.plan} لحد ${day(s.subscription_ends_at)}`;
-let on = false, email = '', unread = 0, run = 0, loadedAt = 0; // on: داخل كإدارة
-let A = { st: null, list: [], probs: [], errs: [], accounts: [], bill: null, signups: [], mode: 'review' }, query = '', filter = 'all';
+let on = false, email = '', unread = 0, run = 0, loadedAt = 0, gate = 'off'; // on: داخل كإدارة، gate: 'on' إذا الرمز الثاني مفعّل
+let A = { st: null, list: [], probs: [], errs: [], accounts: [], bill: null, signups: [], mode: 'review', follow: [], gift: 0 }, query = '', filter = 'all';
 const push = makePush({
   flag: () => 'mk-panel-push', save: s => API.savePush(null, s), onChange: () => render(),
   text: { app: 'إدارة مخزني', why: 'حتى يوصلك كل مطعم جديد وكل بلاغ دفع حتى لو اللوحة مسدودة', alt: ' لحد ما تضيفها، المهم يوصلك بالإيميل.', done: 'تمام! تنبيهات المطاعم راح توصل لهذا الموبايل' },
@@ -36,7 +36,9 @@ async function start() {
   try {
     s = await API.session();
     if (!s) return login();
-    if (!await API.amIAdmin()) { await API.signOut(); return login('هذا الحساب مو حساب الإدارة.'); }
+    gate = await API.adminGate();
+    if (gate === 'no') { await API.signOut(); return login('هذا الحساب مو حساب الإدارة.'); }
+    if (gate === 'code') { email = s.user.email || ''; return codeStep(); }
   } catch (e) {
     $('#app').innerHTML = `<div class="auth"><div class="err">${esc(e.message)}</div><button class="btn block" style="margin-top:12px" id="re">جرّب مرة ثانية</button></div>`;
     $('#re').onclick = () => busy($('#re'), start); return;
@@ -44,12 +46,92 @@ async function start() {
   on = true; email = s.user.email || '';
   API.listenAdmin(onAlert); refreshUnread(); push.sync(); render();
 }
+/* ================= الرمز الثاني ================= */
+const CODE_IN = '<input class="input code-big center" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="24" aria-label="الرمز" placeholder="••••••">';
+const LOCKED = 'كتبت الرمز غلط هواي مرات. انتظر ربع ساعة وجرب مرة ثانية';
+// كلمة السر صحيحة، وباقي الرمز من موبايله
+function codeStep() {
+  on = false; closeSheet();
+  $('#app').innerHTML = `<div class="auth">
+    <div class="brandline"><img src="icons/icon-192.png" width="48" height="48" alt=""><b>إدارة مخزني</b></div>
+    <h1>اكتب الرمز 🔐</h1><p class="lead" id="cd-t">افتح تطبيق كلمات السر بموبايلك، واكتب الـ6 أرقام مال مخزني.</p>
+    <form class="stack" id="cdf" novalidate>${CODE_IN}<div id="cd-e"></div><button class="btn block" id="cd-go">تأكيد</button>
+      <button type="button" class="link" id="cd-r">ضاع الموبايل؟ عندي رمز الطوارئ</button><button type="button" class="btn ghost block" id="cd-x">تسجيل خروج</button></form></div>`;
+  const inp = $('#cd'); let rescue = false; inp.focus();
+  const err = m => { $('#cd-e').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
+  inp.oninput = () => { err(''); if (!rescue) { inp.value = latin(inp.value).replace(/\D/g, '').slice(0, 6); if (inp.value.length === 6) $('#cdf').requestSubmit(); } };
+  $('#cd-r').onclick = () => { rescue = true; inp.value = ''; inp.inputMode = 'text'; inp.autocapitalize = 'characters'; inp.placeholder = 'XXXX-XXXX-XXXX-XXXX'; inp.classList.remove('code-big'); inp.dir = 'ltr'; $('#cd-t').textContent = 'اكتب رمز الطوارئ اللي حفظته. ينفتح مرة وحدة، وبعدها ينطفي الرمز الثاني وتفعّله من جديد.'; $('#cd-r').remove(); inp.focus(); };
+  $('#cd-x').onclick = () => busy($('#cd-x'), async () => { await API.signOut(); login(); });
+  $('#cdf').onsubmit = e => {
+    e.preventDefault();
+    if (inp.value.length < 6 || $('#cd-go').disabled) return;
+    busy($('#cd-go'), async () => {
+      const r = await API.admin2faVerify(inp.value);
+      if (r === 'ok') return start();
+      err(r === 'locked' ? LOCKED : rescue ? 'رمز الطوارئ غلط' : 'الرمز غلط أو تغيّر. اكتب الرمز اللي يطلع هسه'); inp.value = '';
+    });
+  };
+}
+const tfaCard = () => gate === 'on' ? `<div class="card banner"><span><b>${I.shield} رمز الدخول مفعّل</b></span><button class="btn ghost sm" id="tf-off">أطفيه</button></div>`
+  : '<div class="card stack"><b>🔐 احمي اللوحة برمز ثاني</b><p class="small muted" style="margin:0">حتى لو أحد عرف كلمة السر، ما يدخل بدون رمز من موبايلك.</p><button class="btn dark sm" id="tf-on">فعّل الرمز</button></div>';
+function bindTfa() {
+  $('#tf-on') && ($('#tf-on').onclick = () => busy($('#tf-on'), tfaSetup));
+  $('#tf-off') && ($('#tf-off').onclick = tfaOff);
+}
+async function tfaSetup() {
+  const key = await API.admin2faStart();
+  const url = `otpauth://totp/${encodeURIComponent('makhzani.app:' + email)}?secret=${key}&issuer=makhzani.app`;
+  sheet(`<h3>فعّل الرمز الثاني</h3><form class="stack steps" id="tff" novalidate>
+    <h2>ضيف مخزني لتطبيق كلمات السر</h2>
+    <a class="btn dark block" href="${esc(url)}">افتح التطبيق وضيفه</a>
+    <details class="fold card" style="padding:0"><summary><b>ما انفتح شي؟</b></summary><div class="stack" style="padding:0 14px 14px">
+      <p style="padding:0">نزّل تطبيق Google Authenticator، واضغط + واختار "أدخل مفتاح الإعداد"، والصق هذا المفتاح:</p>
+      <b class="num" dir="ltr" style="overflow-wrap:anywhere;text-align:center">${key.replace(/(.{4})(?=.)/g, '$1 ')}</b><button type="button" class="btn ghost sm" id="tf-c">نسخ المفتاح</button>
+      <p style="padding:0">أو صوّر هذا الرمز من موبايل ثاني:</p><div class="qr-box"><div class="qr" id="tf-q" style="width:170px"></div></div></div></details>
+    <h2>اكتب الـ6 أرقام اللي طلعت</h2>${CODE_IN}<div id="tf-e"></div><button class="btn block" id="tf-go">فعّله</button></form>`, el => {
+    const inp = $('#cd', el), err = m => { $('#tf-e', el).innerHTML = m ? `<div class="err">${m}</div>` : ''; };
+    loadScript('../vendor/qrcode.js').then(() => { $('#tf-q', el).innerHTML = qrSvg(url); }, () => {});
+    $('#tf-c', el).onclick = async () => { try { await navigator.clipboard.writeText(key); toast('انتسخ ✓', 'ok'); } catch { prompt('انسخ:', key); } };
+    inp.oninput = () => { inp.value = latin(inp.value).replace(/\D/g, '').slice(0, 6); err(''); };
+    $('#tff', el).onsubmit = e => {
+      e.preventDefault();
+      if (inp.value.length < 6) return err('اكتب الـ6 أرقام');
+      busy($('#tf-go', el), async () => {
+        const rescue = await API.admin2faEnable(inp.value);
+        if (!rescue) { inp.value = ''; return err('الرمز غلط أو تغيّر. اكتب الرمز اللي يطلع هسه'); }
+        gate = 'on'; rescueScreen(rescue);
+      });
+    };
+  });
+}
+// صفحة كاملة مو نافذة، حتى ما تنسد بالغلط قبل ما يحفظ الرمز
+function rescueScreen(code) {
+  closeSheet(); run++;
+  $('#app').innerHTML = `<div class="auth"><h1>تفعّل ✓ وباقي شي مهم</h1>
+    <p class="lead">هذا رمز الطوارئ. إذا ضاع موبايلك، ما تدخل للوحة إلا بيه. <b>صوّر هاي الشاشة هسه</b>، لأنه ما يطلع مرة ثانية.</p>
+    <div class="stack"><div class="rescue">${esc(code)}</div><button class="btn ghost block" id="rs-c">نسخ الرمز</button><button class="btn block" id="rs-ok">صورتها وحفظتها</button></div></div>`;
+  $('#rs-c').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('انتسخ ✓', 'ok'); } catch { prompt('انسخ:', code); } };
+  $('#rs-ok').onclick = render;
+}
+function tfaOff() {
+  sheet(`<h3>تطفي رمز الدخول؟</h3><p class="muted" style="margin-top:0">بعدها كلمة السر وحدها تفتح اللوحة. اكتب الرمز من موبايلك حتى تأكد.</p>
+    <form class="stack" id="tox" novalidate>${CODE_IN}<div id="to-e"></div><button class="btn danger block" id="to-go">أطفيه</button></form>`, el => {
+    $('#tox', el).onsubmit = e => {
+      e.preventDefault();
+      busy($('#to-go', el), async () => {
+        const r = await API.admin2faDisable($('#cd', el).value);
+        if (r !== 'ok') { $('#to-e', el).innerHTML = `<div class="err">${r === 'locked' ? LOCKED : 'الرمز غلط'}</div>`; return; }
+        gate = 'off'; closeSheet(); toast('انطفى الرمز الثاني', ''); render();
+      });
+    };
+  });
+}
 async function logout() {
   on = false; await push.off(); store.del('mk-ai-chat'); API.unlisten(); await API.signOut(); login();
 }
 function account() {
   sheet(`<h3>حساب الإدارة</h3><div class="stack"><div class="card"><b dir="ltr" style="display:block;text-align:right;overflow-wrap:anywhere">${esc(email)}</b></div>
-    ${push.banner(true)}${installCard('لوحة الإدارة')}<button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button></div>`, el => { push.bind(); $('#out', el).onclick = () => busy($('#out', el), logout); });
+    ${push.banner(true)}${tfaCard()}${installCard('لوحة الإدارة')}<button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button></div>`, el => { push.bind(); bindTfa(); $('#out', el).onclick = () => busy($('#out', el), logout); });
 }
 
 /* ================= الهيكل والتنقل ================= */
@@ -66,13 +148,13 @@ function shell(tab) {
   window.scrollTo(0, 0);
 }
 async function load() {
-  const [st, all, probs, errs, accounts, bill, signups, mode] = await Promise.all([API.adminStats(), API.adminRestaurants(), API.adminProblems(), API.adminErrors(), API.adminAccounts(), API.billing(), API.adminSignups(), API.signupMode()]);
+  const [st, all, probs, errs, accounts, bill, signups, mode, follow, gift] = await Promise.all([API.adminStats(), API.adminRestaurants(), API.adminProblems(), API.adminErrors(), API.adminAccounts(), API.billing(), API.adminSignups(), API.signupMode(), API.adminFollowups(), API.adminInviteDays()]);
   // المحظور إنت حظرته، فمو مشكلة تحتاج انتباه
   const blocked = new Set(all.filter(r => !r.is_active).map(r => r.id));
   // طلب التسجيل بعده مو مطعم، فما ينحسب ويه المطاعم ولا ويه المحظورين
   const asks = new Set(signups.map(r => r.id)), list = all.filter(r => !asks.has(r.id));
   st.restaurants -= asks.size; st.blocked -= asks.size;
-  A = { st, list, probs: probs.filter(p => !blocked.has(p.restaurant_id)), errs, accounts, bill, signups, mode }; loadedAt = Date.now();
+  A = { st, list, probs: probs.filter(p => !blocked.has(p.restaurant_id)), errs, accounts, bill, signups, mode, follow, gift }; loadedAt = Date.now();
 }
 // بعد أي تغيير: الصفحة اللي ورا النافذة تتحدث وياها
 async function reload() { await load(); ({ list: drawHome, problems: drawProblems })[tabNow()]?.(); }
@@ -87,6 +169,7 @@ async function render() {
     ({ list: drawHome, messages: drawMessages, alerts: drawAlerts, problems: drawProblems, ai: drawAI })[tab](extra, arg);
   } catch (e) {
     if (me !== run || !on) return;
+    if (e.message === 'غير مسموح') return start(); // مضى وقت على آخر رمز، فينطلب من جديد
     $('#main').innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost block" style="margin-top:10px" id="retry">إعادة المحاولة</button>`; $('#retry').onclick = render;
   }
 }
@@ -120,12 +203,15 @@ function drawHome() {
   $('#main').innerHTML = `${late ? backup : ''}${push.banner()}
     ${waiting.length ? `<div class="section-h" style="margin-top:0"><h2>🆕 تنتظر موافقتك (${waiting.length})</h2></div><div class="stack" style="margin-bottom:14px">${waiting.map(signupCard).join('')}</div>` : ''}
     ${claims.length ? `<div class="section-h" style="margin-top:0"><h2>💰 طلبات تأكيد دفع (${claims.length})</h2></div><div class="list" style="margin-bottom:14px">${claims.map(r => `<button class="row" data-r="${r.id}"><span class="dot warning"></span><div class="main"><b>${esc(r.name)}</b><span>يگول دفع ${PAID[r.claim_plan][0]} · ${ago(r.claim_at)}</span></div><span class="btn sm">راجعه</span></button>`).join('')}</div>` : ''}
+    ${A.follow.length ? `<div class="section-h" style="margin-top:0"><h2>👋 يحتاجون متابعة (${A.follow.length})</h2></div><div class="list" style="margin-bottom:14px">${A.follow.map(followRow).join('')}</div>` : ''}
     ${cards([['restaurants', 'مطعم مسجّل'], ['expiring_7d', 'ينتهي خلال أسبوع', 'warn'], ['expired', 'منتهي', 'bad'], ['blocked', 'محظور', 'bad']])}
     <div id="rlist" style="margin-top:14px"></div>
     ${A.accounts.length ? `<div class="section-h"><h2>سجلوا وما فتحوا مطعم (${A.accounts.length})</h2></div><div class="list">${A.accounts.map(a => `<div class="row" style="cursor:default"><div class="main"><b dir="ltr" style="text-align:right;overflow-wrap:anywhere">${esc(a.email)}</b><span>سجّل ${ago(a.created_at)}</span></div>${a.confirmed ? '' : '<span class="pill warn">ما أكد الإيميل</span>'}</div>`).join('')}</div>` : ''}
     ${refused.length ? `<details style="margin-top:14px"><summary class="small muted">طلبات مرفوضة (${refused.length})، تنمسح بعد 7 أيام</summary><div class="stack" style="margin-top:10px">${refused.map(signupCard).join('')}</div></details>` : ''}
     <div class="section-h"><h2>المطاعم الجديدة</h2></div>
-    <div class="card stack"><div class="chips" style="flex-wrap:wrap">${Object.entries(MODES).map(([k, m]) => `<button class="chip ${A.mode === k ? 'on' : ''}" data-mode="${k}">${m[0]}</button>`).join('')}</div><p class="small muted" style="margin:0">${MODES[A.mode][1]}</p></div>
+    <div class="card stack"><div class="chips" style="flex-wrap:wrap">${Object.entries(MODES).map(([k, m]) => `<button class="chip ${A.mode === k ? 'on' : ''}" data-mode="${k}">${m[0]}</button>`).join('')}</div><p class="small muted" style="margin:0">${MODES[A.mode][1]}</p>
+      <div class="banner"><span>🎁 هدية الدعوة<br><small class="muted">${A.gift ? `${daysText(A.gift)} للمطعم اللي يدعو وللي ينضم، بعد أول دفع` : 'مطفية'}</small></span><button class="btn ghost sm" id="gift">تغيير</button></div></div>
+    ${gate === 'off' ? `<div class="section-h"><h2>الأمان</h2></div>${tfaCard()}` : ''}
     ${bill}
     <div class="section-h"><h2>أرقام المنصة</h2></div>
     ${cards([['active_paid', 'مشترك يدفع', 'ok'], ['trial', 'بالتجربة'], ['new_30d', 'جديد هذا الشهر'], ['moves_today', 'حركة اليوم']])}
@@ -133,9 +219,26 @@ function drawHome() {
     ${late ? '' : backup}`;
   $('#bk-go').onclick = () => busy($('#bk-go'), async () => { await API.adminBackupNow(); toast('النسخة بالطريق لإيميلك', 'ok'); });
   $('#bill').onclick = () => billSheet(b);
+  $('#gift').onclick = giftSheet; bindTfa();
   $$('[data-mode]').forEach(x => x.onclick = () => { if (x.dataset.mode !== A.mode) busy(x, async () => { await API.adminSetSignupMode(x.dataset.mode); toast('انحفظ ✓', 'ok'); await reload(); }); });
   push.bind(); bindSignups(reload);
   drawList();
+}
+
+/* ================= متابعة التجربة وهدية الدعوة ================= */
+const STUCK = {
+  items: ['بعده ما ضاف مواد', 'شفتك سجلت وبعدك ما ضفت مواد. تريد أساعدك؟ دزلي قائمة موادك وأضيفها إلك'],
+  open: ['ضاف المواد وما كتب الموجود', 'شفتك ضفت موادك. باقي بس تكتب شكد عندك من كل مادة. تحتاج مساعدة؟'],
+  out: ['بعده ما سجل ولا سحب', 'مخزنك جاهز. باقي بس تنطي الموظف رمزه ويسجل أول سحب. تحتاج مساعدة؟'],
+};
+const followRow = r => `<div class="row" style="cursor:default"><button class="linkish main" data-r="${r.id}" style="color:inherit"><b>${esc(r.name)}</b><span>${STUCK[r.step][0]} · من ${daysText(Math.max(1, Math.round((Date.now() - new Date(r.since)) / 864e5)))}</span></button>${r.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="${waLink(r.phone, `هلا، وياك مخزني 👋 ${STUCK[r.step][1]}`)}">راسله</a>` : '<span class="small muted">ما كتب رقم</span>'}</div>`;
+function giftSheet() {
+  sheet(`<h3>هدية الدعوة</h3><p class="muted" style="margin-top:0">كل مطعم عنده رابط يدز بيه دعوة، تلگاه بصفحة الاشتراك والدفع. من يدفع المدعو أول مرة، تنضاف الأيام للاثنين لحالها.</p>
+    <form class="stack" id="gf"><label class="f">كم يوم هدية؟ <small>(0 يطفيها)</small><input class="input" id="gf-d" type="number" inputmode="numeric" min="0" max="90" required value="${A.gift}"></label>
+    <div class="chips">${[0, 7, 10, 15, 30].map(n => `<button type="button" class="chip" data-gd="${n}">${n ? daysText(n) : 'بدون هدية'}</button>`).join('')}</div><button class="btn block" id="gf-go">حفظ</button></form>`, el => {
+    $$('[data-gd]', el).forEach(b => b.onclick = () => { $('#gf-d', el).value = b.dataset.gd; });
+    $('#gf', el).onsubmit = e => { e.preventDefault(); busy($('#gf-go', el), async () => { await API.adminInviteDays(+$('#gf-d', el).value); toast('انحفظ ✓', 'ok'); closeSheet(); await reload(); }); };
+  });
 }
 
 /* ================= طلبات التسجيل ================= */
@@ -238,6 +341,7 @@ async function openRest(id) {
     }
     sheet(`<h3>${esc(r.name)} <small class="muted num">${esc(r.code)}</small></h3>
       <div class="banner" style="margin-bottom:10px"><span class="pill ${c}">${t}</span><span class="small muted">ينتهي ${day(r.subscription_ends_at)} · سجّل ${day(r.created_at)}</span></div>
+      ${d.invited_by ? `<div class="note" style="margin-bottom:10px">🎁 جابه بدعوة: <b>${esc(d.invited_by.name)}</b><br>${d.invited_by.rewarded_at ? `انضافت ${daysText(d.invited_by.days)} للاثنين` : d.invited_by.days ? `من يدفع أول مرة، تنضاف ${daysText(d.invited_by.days)} للاثنين لحالها` : 'الهدية مطفية'}</div>` : ''}
       ${r.is_active ? '' : `<div class="note bad" style="margin-bottom:10px"><b>محظور:</b> لا المدير ولا الموظفين يگدرون يدخلون.${r.block_reason ? '<br>السبب: ' + esc(r.block_reason) : ''}</div>`}
       ${d.claim ? `<div class="card stack" style="margin-bottom:10px;border:2px solid var(--accent)"><b style="font-size:17px">💰 طلب تأكيد دفع ${PAID[d.claim.plan][0]}</b>
         ${[['المبلغ المطلوب', d.claim.amount ? `<span class="num">${money(d.claim.amount)}</span>` : '—'], ['رقم العملية', d.claim.ref ? `<span class="num" style="overflow-wrap:anywhere">${esc(d.claim.ref)}</span>` : 'ما كتبه'], ['انرسل', `${ago(d.claim.claimed_at)} · ${esc(d.claim.by_name)}`]].map(([k, v]) => `<div class="banner"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}
@@ -272,8 +376,8 @@ async function openRest(id) {
       const until = x => day(x.subscription_ends_at);
       // دفع: استلام مباشر، أو قبول طلب المدير
       const paid = (plan, act, price = A.bill?.[plan]) => {
-        const [word, days] = PAID[plan], end = new Date(Math.max(Date.now(), new Date(r.subscription_ends_at)) + days * 864e5);
-        ask(act, x => `تفعّل لحد ${until(x)} ✓`, `استلمت فلوس ${word} من ${r.name}؟`, 'إي، فعّله', false, `${price ? `السعر ${money(price)}. ` : ''}ينضاف ${days} يوم، ويشتغل لحد ${day(end)}.`);
+        const [word, days] = PAID[plan], g = d.invited_by && !d.invited_by.rewarded_at ? d.invited_by.days : 0, end = new Date(Math.max(Date.now(), new Date(r.subscription_ends_at)) + (days + g) * 864e5);
+        ask(act, x => `تفعّل لحد ${until(x)} ✓`, `استلمت فلوس ${word} من ${r.name}؟`, 'إي، فعّله', false, `${price ? `السعر ${money(price)}. ` : ''}ينضاف ${days} يوم${g ? ` و${daysText(g)} هدية الدعوة` : ''}، ويشتغل لحد ${day(end)}.`);
       };
       $$('[data-paid]', el).forEach(b => b.onclick = () => paid(b.dataset.paid, { plan: b.dataset.paid, add_days: PAID[b.dataset.paid][1], is_active: true }));
       if (d.claim) {

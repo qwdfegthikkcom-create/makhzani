@@ -60,6 +60,7 @@ function timeStr(ts) {
   const p = h < 12 ? 'ص' : 'م'; h = h % 12 || 12; return h + ':' + m + ' ' + p;
 }
 
+const daysText = n => n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : `${n} ${n > 2 && n < 11 ? 'أيام' : 'يوم'}`;
 const TYPE = {
   in: { t: 'استلام', verb: 'استلم', cls: 'mv-in', sign: '+' },
   out: { t: 'سحب', verb: 'سحب', cls: 'mv-out', sign: '−' },
@@ -91,6 +92,7 @@ const I = {
   card: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'),
   net: svg('<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l12-4v4M16 13.5h.01"/>'),
   sale: svg('<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+  gift: svg('<path d="M4 11v10h16V11M2 7h20v4H2zM12 7v14"/><path d="M12 7S10.5 2 7.5 2.5 6.5 7 12 7ZM12 7s1.5-5 4.5-4.5S17.5 7 12 7Z"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
   shield: svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>'),
@@ -251,7 +253,7 @@ function installSheet(name) {
       <button type="button" class="btn block" id="in-copy" style="margin-top:14px">نسخ الرابط</button>${done}`, el => {
       $('#in-x', el).onclick = closeSheet;
       $('#in-copy', el).onclick = async () => {
-        const url = location.origin + location.pathname;
+        const ref = !inPanel && store.get('mk-ref', ''), url = location.origin + location.pathname + (ref ? '?i=' + ref : '');
         try { await navigator.clipboard.writeText(url); toast('انتسخ الرابط ✓', 'ok'); } catch { prompt('انسخ الرابط:', url); }
       };
     });
@@ -350,6 +352,6 @@ function makePush({ flag, save, text, onChange, test }) {
   return { banner, bind, sync, off, state };
 }
 
-const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, latin, phoneNo, emailError, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
+const UI = { $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, daysText, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, latin, phoneNo, emailError, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
 window.UI = UI;
 })();

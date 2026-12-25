@@ -96,7 +96,9 @@
       const rows = ok(await sb.from('members').select('role, display_name, restaurants(*)').eq('user_id', id));
       return rows.filter(r => r.restaurants).map(r => ({ ...r.restaurants, my_role: r.role, my_name: r.display_name }));
     },
-    async createRestaurant(name, ownerName, phone) { return ok(await sb.rpc('create_restaurant', { p_name: name, p_owner_name: ownerName, p_phone: phone || null })); },
+    async createRestaurant(name, ownerName, phone, invite) { return ok(await sb.rpc('create_restaurant', { p_name: name, p_owner_name: ownerName, p_phone: phone || null, p_invite: invite || null })); },
+    async landingInfo(invite) { return ok(await sb.rpc('landing_info', { p_invite: invite || null })); }, // الأسعار، وحالة التسجيل، ومنو دعاه
+    async myInvite(rid) { return ok(await sb.rpc('owner_invite', { p_restaurant_id: rid })); },
     async signupMode() { return ok(await sb.rpc('signup_mode')); }, // review | open | closed
     async updateRestaurant(id, patch) { return ok(await sb.from('restaurants').update(patch).eq('id', id).select().single()); },
 
@@ -321,7 +323,13 @@
     async cancelPayment(id) { ok(await sb.rpc('owner_cancel_payment', { p_id: id })); },
 
     /* ===== لوحة الإدارة (panel) ===== */
-    async amIAdmin() { return !!ok(await sb.rpc('am_i_admin')); },
+    async adminGate() { return ok(await sb.rpc('admin_gate')); }, // no: مو إدارة، code: يحتاج رمز، on: داخل ويه رمز، off: الرمز مو مفعّل
+    async admin2faStart() { return ok(await sb.rpc('admin_2fa_start')); },
+    async admin2faEnable(code) { return ok(await sb.rpc('admin_2fa_enable', { p_code: code })); }, // يرجع رمز الطوارئ
+    async admin2faVerify(code) { return ok(await sb.rpc('admin_2fa_verify', { p_code: code })); }, // ok | bad | locked
+    async admin2faDisable(code) { return ok(await sb.rpc('admin_2fa_disable', { p_code: code })); },
+    async adminFollowups() { return ok(await sb.rpc('admin_followups')); },
+    async adminInviteDays(days) { return ok(await sb.rpc('admin_invite_days', { p_days: days ?? null })); },
     async adminStats() { return ok(await sb.rpc('admin_stats')); },
     async adminRestaurants() { return ok(await sb.rpc('admin_restaurants')); },
     async adminProblems() { return ok(await sb.rpc('admin_problems')); },

@@ -3,7 +3,7 @@
 'use strict';
 
 /* ================= أدوات ================= */
-const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, installCard, latin, phoneNo, emailError, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
+const { $, $$, esc, fmt, money, uuid, store, WHATSAPP, daysText, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, standalone, installCard, latin, phoneNo, emailError, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
 
 function startOf(period) {
@@ -17,7 +17,6 @@ const dayText = s => s ? String(s).slice(0, 10).split('-').join('/') : '—';
 const daysTo = s => { const [y, m, d] = s.slice(0, 10).split('-').map(Number), t = new Date(); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5); };
 // الأيام الباقية من الاشتراك
 const daysLeft = r => Math.ceil((new Date(r.subscription_ends_at) - new Date()) / 864e5);
-const daysText = n => n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : `${n} ${n > 2 && n < 11 ? 'أيام' : 'يوم'}`;
 // فترة التقرير أو السجل: f = { period, a, b }
 function rangeOf(f) {
   if (f.period === 'all') return {};
@@ -159,6 +158,9 @@ function render() {
   if (name === 'login') return ownerAuth('login');
   if (name === 'signup') return ownerAuth('signup');
   if (name === 'staff-login') return staffLogin(args[0]);
+  if (name === 'about') return LP.page();
+  // أول زيارة من المتصفح: صفحة التعريف. اللي دخل من قبل أو فتح التطبيق من أيقونته: صفحة الدخول مباشرة
+  if (name !== 'enter' && !standalone() && !store.get('mk-email') && !store.get('mk-code')) return LP.page();
   return welcome();
 }
 
@@ -176,7 +178,7 @@ function welcome() {
       <a class="choice" href="#/staff-login"><div class="ic" style="background:var(--brand);color:var(--brand-ink)">${I.user}</div><div><b>دخول موظف</b><span>بكود المطعم والرمز السري</span></div></a>
     </div>
     <p class="muted small center" style="margin-top:22px">جديد؟ <a href="#/signup"><b>سجّل مطعمك وجرّبه 5 أيام مجاناً</b></a></p>
-    <p class="muted small center" style="margin:10px 0 0"><a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></p>
+    <p class="muted small center" style="margin:10px 0 0"><a href="#/about">شنو هو مخزني؟</a> · <a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></p>
   </div>`;
 }
 
@@ -259,6 +261,7 @@ function ownerAuth(mode) {
       ${sign && !inv ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization"></label>${phoneField()}` : ''}
       <label class="f">الإيميل<input class="input" id="a-email" type="email" required autocomplete="${sign ? 'email' : 'username'}" inputmode="email" dir="ltr" value="${sign ? '' : esc(store.get('mk-email', ''))}"></label>
       <label class="f">كلمة السر ${sign ? '<small>(8 أحرف أو أكثر)</small>' : ''}<input class="input" id="a-pass" type="password" required minlength="${sign ? 8 : 6}" autocomplete="${sign ? 'new-password' : 'current-password'}" dir="ltr"></label>
+      ${sign && !inv ? '<div id="a-gift"></div>' : ''}
       <div id="a-err"></div>
       <button class="btn block" id="a-go">${sign ? 'إنشاء الحساب' : 'دخول'}</button>
       ${sign ? '<p class="muted small center" style="margin:0">بإنشاء الحساب توافق على <a href="terms.html"><b>شروط الاستخدام</b></a> و<a href="privacy.html"><b>سياسة الخصوصية</b></a></p>' : ''}
@@ -267,7 +270,7 @@ function ownerAuth(mode) {
       ${sign ? 'عندك حساب؟ <a href="#/login"><b>سجّل دخول</b></a>' : `ما عندك حساب؟ <a href="#/signup"><b>${inv ? 'سوّ حساب' : 'سجّل مطعمك'}</b></a> · <a href="#" id="forgot">نسيت كلمة السر</a>`}
     </p>
   </div>`;
-  if (sign && !inv) signupNote($('#a-lead'), $('#f'));
+  if (sign && !inv) { LP.inviteField($('#a-gift')); signupNote($('#a-lead'), $('#f')); }
   const err = m => { $('#a-err').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
   $('#forgot') && ($('#forgot').onclick = async e => {
     e.preventDefault();
@@ -358,7 +361,7 @@ async function startOwner() {
     }
     const pending = store.get('mk-pending-rest', null);
     if (!S.rests.length && pending && !inv) {
-      try { await API.createRestaurant(pending.name, pending.owner, pending.phone); S.rests = await API.myRestaurants(); store.del('mk-pending-rest'); }
+      try { await API.createRestaurant(pending.name, pending.owner, pending.phone, LP.ref()); S.rests = await API.myRestaurants(); store.del('mk-pending-rest'); LP.done(); }
       catch (e) { toast(e.message, 'danger'); }
     }
     const saved = store.get('mk-rid', null);
@@ -453,10 +456,12 @@ function onboard() {
     <form class="stack" id="f">
       <label class="f">اسم المطعم أو الكافيه<input class="input" id="o-rest" required maxlength="80" value="${esc(p.name || '')}"></label>
       ${phoneField(p.phone)}
+      <div id="o-gift"></div>
       <button class="btn block" id="o-go">ابدأ</button>
       <button class="btn ghost block" type="button" id="o-inv">عندي كود دعوة كمدير</button>
       <button class="btn ghost block" type="button" id="o-out">تسجيل خروج</button>
     </form></div>`;
+  LP.inviteField($('#o-gift'));
   $('#o-out').onclick = ownerLogout;
   $('#o-inv').onclick = async () => { const r = await inviteSheet(null); if (r) { S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r) || S.rests[0]; enterRestaurant(); go('#/home'); } };
   $('#f').onsubmit = e => {
@@ -464,8 +469,8 @@ function onboard() {
     const phone = phoneNo($('#a-phone').value);
     if (!phone) return toast(PHONE_BAD, 'danger');
     busy($('#o-go'), async () => {
-      const r = await API.createRestaurant($('#o-rest').value.trim(), 'المدير', phone);
-      store.del('mk-pending-rest');
+      const r = await API.createRestaurant($('#o-rest').value.trim(), 'المدير', phone, LP.ref());
+      store.del('mk-pending-rest'); LP.done();
       S.rests = await API.myRestaurants(); keepRests(); S.rest = S.rests.find(x => x.id === r.id) || S.rests[0];
       enterRestaurant(); go('#/home'); trialNote(r);
     });
@@ -1524,6 +1529,9 @@ window.MKPay({ $, $$, S, API, routes, I, esc, money, store, rid, shell, confirmB
 const G = window.MKGuide({ $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, TEMPLATES, SUMMARY_HOURS });
 const AC = window.MKAccount({ $, S, API, routes, esc, shell, confirmBox, busy, toast, failBox, dayText, isoDay });
 
+/* ================= صفحة التعريف والدعوات (landing.js) ================= */
+const LP = window.MKLanding({ $, API, I, esc, money, store, waLink, WHATSAPP, daysText });
+
 /* ================= التشغيل ================= */
 // أول فتحة بدون نت: ماكو شي محفوظ نعرضه، بس المستخدم يبقى داخل
 function offline(e) {
@@ -1534,6 +1542,8 @@ async function boot() {
   if ('serviceWorker' in navigator) swReady().catch(() => {});
   const qInv = new URLSearchParams(location.search).get('invite');
   if (qInv) { store.set('mk-invite', qInv.toUpperCase()); history.replaceState(null, '', location.pathname + '#/signup'); }
+  const qRef = new URLSearchParams(location.search).get('i');
+  if (qRef) { LP.keep(qRef); history.replaceState(null, '', location.pathname + location.hash); }
   const qCode = new URLSearchParams(location.search).get('r');
   if (qCode) { store.set('mk-code', qCode.toUpperCase()); history.replaceState(null, '', location.pathname + '#/staff-login'); }
   if (S.staff) { S.mode = 'staff'; return render(); }
