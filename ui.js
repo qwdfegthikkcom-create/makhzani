@@ -104,6 +104,8 @@ const I = {
   share: svg('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 11H5v10h14V11h-2"/>'),
   check: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
   dots: svg('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
+  dotsV: svg('<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>'),
+  lines: svg('<path d="M4 7h16M4 12h16M9 17h11"/>'),
   addbox: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>'),
   phone: svg('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>'),
 };
@@ -213,7 +215,7 @@ function moveRow(m, clickable) {
 }
 
 /* ================= التثبيت وإشعارات الموبايل (Push) ================= */
-const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /android/i.test(navigator.userAgent);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // الموقع انتقل لدومين خاص. الرابط القديم يحوّل لحاله، وإذا بعده بيه دخول أو حركات ما انرسلت يبقى يشتغل ويطلع شريط بس
 const moved = location.hostname.endsWith('.github.io'), inPanel = location.pathname.includes('/panel/');
@@ -239,30 +241,49 @@ function installCard(name = 'مخزني') {
 // متصفح داخل إنستغرام أو فيسبوك أو تيك توك: ما بيه لا تثبيت ولا إشعارات
 const inApp = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|Bytedance|Snapchat|; wv\)/i.test(navigator.userAgent);
 function installSheet(name) {
-  const real = isIOS ? 'سفاري' : 'كروم', step = (ic, t, more) => `<li><span class="step-ic">${ic}</span><div><b>${t}</b>${more ? `<span>${more}</span>` : ''}</div></li>`;
-  const open = step(I.box, `افتح ${esc(name)} من الأيقونة الجديدة`, 'مو من المتصفح. إذا طلب منك، سجّل دخول مرة ثانية.');
-  const allow = step(I.bell, 'اضغط "تشغيل" وبعدها "سماح"', 'تلگاه بالشريط الأصفر فوگ.');
-  sheet(`<h3>${inApp ? `افتحه ب${real} أول` : `ضيف ${esc(name)} لشاشة الموبايل`}</h3>
-    ${inApp ? `<p class="muted" style="margin-top:-4px">إنت فاتح الموقع من داخل تطبيق ثاني، وهنا ما تشتغل الإشعارات.</p>
+  const step = (icon, t, more) => `<li><span class="step-ic">${icon}</span><div><b>${t}</b>${more ? `<span>${more}</span>` : ''}</div></li>`, ic = i => `<span class="ic-in">${i}</span>`;
+  const done = '<button type="button" class="btn ghost block" id="in-x" style="margin-top:10px">تمام</button>';
+  if (inApp) {
+    const real = isIOS ? 'سفاري' : 'كروم';
+    return sheet(`<h3>افتحه ب${real} أول</h3><p class="muted" style="margin-top:-4px">إنت فاتح الموقع من داخل تطبيق ثاني، وهنا ما تشتغل الإشعارات.</p>
       <ol class="how">${step(I.share, 'انسخ الرابط', 'بالزر الجوه.')}${step(I.box, `افتح ${real} والصقه بمكان العنوان`)}${step(I.phone, 'ارجع لهاي الصفحة هناك', 'وامشي على باقي الخطوات.')}</ol>
-      <button type="button" class="btn block" id="in-copy" style="margin-top:14px">نسخ الرابط</button>`
-    : isIOS ? `<ol class="how">
-      ${step(I.share, 'اضغط زر المشاركة', `هذا شكله، وتلگاه جوه أو يم العنوان. إذا ما تشوفه، اضغط النقاط الثلاث <span class="ic-in">${I.dots}</span> وتلگاه بيها.`)}
-      ${step(I.addbox, 'اختار "إضافة إلى الشاشة الرئيسية"', 'انزل بالقائمة لجوه حتى تلگاها. إذا ما طلعت، اضغط "المزيد".')}
-      ${step(I.check, 'اضغط "إضافة" فوگ', 'إذا شفت خيار "فتح كتطبيق ويب"، خليه شغال.')}${open}${allow}</ol>`
-    : `<ol class="how">${step(I.dots, 'اضغط النقاط الثلاث فوگ', 'بمتصفح كروم.')}${step(I.addbox, 'اختار "تثبيت التطبيق"', 'أو "إضافة إلى الشاشة الرئيسية".')}${open}${allow}</ol>`}
-    <button type="button" class="btn ghost block" id="in-x" style="margin-top:10px">تمام</button>`, el => {
-    $('#in-x', el).onclick = closeSheet;
-    $('#in-copy', el) && ($('#in-copy', el).onclick = async () => {
-      const url = location.origin + location.pathname;
-      try { await navigator.clipboard.writeText(url); toast('انتسخ الرابط ✓', 'ok'); } catch { prompt('انسخ الرابط:', url); }
+      <button type="button" class="btn block" id="in-copy" style="margin-top:14px">نسخ الرابط</button>${done}`, el => {
+      $('#in-x', el).onclick = closeSheet;
+      $('#in-copy', el).onclick = async () => {
+        const url = location.origin + location.pathname;
+        try { await navigator.clipboard.writeText(url); toast('انتسخ الرابط ✓', 'ok'); } catch { prompt('انسخ الرابط:', url); }
+      };
     });
+  }
+  const last = step(I.box, `افتح ${esc(name)} من الأيقونة الجديدة`, 'مو من المتصفح. إذا طلب منك، سجّل دخول مرة ثانية.')
+    + step(I.bell, 'اضغط "تشغيل" وبعدها "سماح"', 'تلگاه بالشريط الأصفر فوگ.');
+  // مكان "مشاركة" بسفاري الآيفون يتغير: 27 الثلاث خطوط، 26 النقاط الثلاث، وقبلهم زر ظاهر
+  const ver = +(/iPhone.*Version\/(\d+)/.exec(navigator.userAgent) || [])[1] || 0, visible = `إذا زر المشاركة ${ic(I.share)} ظاهر عندك، اضغطه مباشرة.`;
+  const ios = () => `<ol class="how">${ver >= 27 ? step(I.lines, 'اضغط الثلاث خطوط يم العنوان، وبعدها "مشاركة"', visible)
+    : ver === 26 ? step(I.dots, 'اضغط النقاط الثلاث يم العنوان، وبعدها "مشاركة"', visible)
+    : step(I.share, 'بسفاري، اضغط زر المشاركة', `هذا شكله، وتلگاه جوه أو يم العنوان. إذا ما تشوفه، اضغط الثلاث خطوط ${ic(I.lines)} أو النقاط الثلاث ${ic(I.dots)} يم العنوان، وتلگاه بيها.`)}
+    ${step(I.addbox, 'اختار "إضافة إلى الصفحة الرئيسية"', 'انزل بالقائمة لجوه حتى تلگاها. إذا ما طلعت، اضغط "عرض المزيد". ممكن اسمها عندك "إضافة إلى الشاشة الرئيسية".')}
+    ${step(I.check, 'اضغط "إضافة" فوگ', 'إذا شفت خيار "فتح كتطبيق ويب"، خليه شغال.')}${last}</ol>`;
+  const android = () => isAndroid && deferredInstall ? `<button type="button" class="btn block" id="in-go" style="margin-bottom:14px">${I.phone} تثبيت التطبيق</button><ol class="how">${last}</ol>`
+    : `<ol class="how">${step(I.dotsV, 'بكروم، اضغط النقاط الثلاث فوگ', 'إذا فاتحه بمتصفح ثاني، افتحه بكروم أول.')}
+    ${step(I.addbox, 'اختار "إضافة إلى الشاشة الرئيسية"', 'أو "تثبيت التطبيق"، نفس الشي.')}${step(I.check, 'اضغط "تثبيت"', 'إذا طلعلك خيار "اختصار"، لا تختاره.')}${last}</ol>`;
+  let dev = isIOS ? 'ios' : isAndroid ? 'android' : '';
+  sheet(`<h3>ضيف ${esc(name)} لشاشة الموبايل</h3><p style="margin:-4px 0 8px" id="in-q"><b>شنو نوع جهازك؟</b></p>
+    <div class="seg" role="group" aria-labelledby="in-q" style="margin-bottom:16px"><button type="button" data-dev="ios">آيفون</button><button type="button" data-dev="android">أندرويد</button></div>
+    <div id="in-steps"></div>${done}`, el => {
+    const draw = () => {
+      $$('[data-dev]', el).forEach(b => { b.classList.toggle('on', b.dataset.dev === dev); b.setAttribute('aria-pressed', b.dataset.dev === dev); });
+      $('#in-steps', el).innerHTML = dev ? (dev === 'ios' ? ios() : android()) : '';
+      $('#in-go', el) && ($('#in-go', el).onclick = () => { const d = deferredInstall; deferredInstall = null; closeSheet(); d?.prompt(); });
+    };
+    $$('[data-dev]', el).forEach(b => b.onclick = () => { dev = b.dataset.dev; draw(); });
+    $('#in-x', el).onclick = closeSheet; draw();
   });
 }
 document.addEventListener('click', e => {
   const b = e.target.closest?.('[data-install]'); if (!b) return;
   if (moved) return $('#moved-go')?.click(); // التثبيت يصير على الرابط الجديد
-  if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } else installSheet(b.dataset.install);
+  if (deferredInstall && !isAndroid) { deferredInstall.prompt(); deferredInstall = null; } else installSheet(b.dataset.install); // الحاسبة تثبّت مباشرة
 });
 function b64ToU8(b64) {
   const pad = '='.repeat((4 - b64.length % 4) % 4);
