@@ -268,11 +268,14 @@
 
     /* ===== الفروع ===== */
     async branches(from, to) { return ok(await sb.rpc('owner_branches', { p_from: from, p_to: to })); }, // الفترة بنفس الشهر
-    async transfers(rid, limit = 60) {
-      return ok(await sb.from('transfers').select('*').or(`from_id.eq.${rid},to_id.eq.${rid}`).order('created_at', { ascending: false }).limit(limit));
+    // stores: النقل بين مخازن نفس المطعم، وبدونها النقل بين الفروع
+    async transfers(rid, stores, limit = 60) {
+      const q = sb.from('transfers').select('*').or(`from_id.eq.${rid},to_id.eq.${rid}`);
+      return ok(await (stores ? q.not('from_store', 'is', null) : q.is('from_store', null)).order('created_at', { ascending: false }).limit(limit));
     },
     async transferBy(clientId, id) { return ok(await sb.from('transfers').select('*').eq(id ? 'id' : 'client_id', id || clientId).maybeSingle()); },
     async transfer(from, to, lines, note, clientId) { return ok(await sb.rpc('owner_transfer', { p_from: from, p_to: to, p_lines: lines, p_note: note || null, p_client_id: clientId })); },
+    async storeMove(rid, to, lines, note, clientId) { return ok(await sb.rpc('owner_store_move', { p_restaurant_id: rid, p_to: to, p_lines: lines, p_note: note || null, p_client_id: clientId })); },
     async voidTransfer(id) { ok(await sb.rpc('owner_void_transfer', { p_id: id })); },
 
     /* ===== صور المواد. known: نسخ الصور المحفوظة بالموبايل، ويرجع الجديد بس ===== */
@@ -293,12 +296,12 @@
     async deleteExpense(id, month) { ok(await sb.rpc('owner_delete_expense', { p_id: id, p_month: month })); },
 
     async staff(rid) {
-      return ok(await sb.from('staff').select('id, name, role, active, can_sell, must_ask, can_count, locked_until, created_at').eq('restaurant_id', rid).order('created_at'));
+      return ok(await sb.from('staff').select('id, name, role, active, can_sell, must_ask, can_count, stores, locked_until, created_at').eq('restaurant_id', rid).order('created_at'));
     },
     async saveStaff(rid, s) {
       return ok(await sb.rpc('owner_save_staff', {
         p_restaurant_id: rid, p_staff_id: s.id || null, p_name: s.name, p_role: s.role,
-        p_pin: s.pin || null, p_active: s.active !== false, p_can_sell: !!s.can_sell, p_must_ask: !!s.must_ask, p_can_count: !!s.can_count,
+        p_pin: s.pin || null, p_active: s.active !== false, p_can_sell: !!s.can_sell, p_must_ask: !!s.must_ask, p_can_count: !!s.can_count, p_stores: s.stores || null,
       }));
     },
     async stockCount(rid, lines, note, clientId) { return ok(await sb.rpc('owner_stock_count', { p_restaurant_id: rid, p_lines: lines, p_note: note || null, p_client_id: clientId })); },
@@ -425,6 +428,7 @@
         ...(m.expiry_date ? { p_expiry_date: m.expiry_date } : {}),
       }));
     },
+    async staffStoreMove(token, m, note) { return ok(await sb.rpc('staff_store_move', { p_token: token, p_item_id: m.item_id, p_to: m.to, p_qty: +m.qty, p_note: note || null, p_client_id: m.client_id })); },
     async staffSales(token) { return ok(await sb.rpc('staff_sales', { p_token: token })); },
     async staffSale(token, m, late) {
       return ok(await sb.rpc('staff_record_sale', {

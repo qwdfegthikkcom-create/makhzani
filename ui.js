@@ -164,10 +164,10 @@ function sheet(html, onMount) {
   onMount && onMount($('.sheet', root));
 }
 const loaded = {};
-function loadScript(src) {
+function loadScript(src, bad = 'ما انحملت أداة الباركود، تأكد من النت') {
   return loaded[src] || (loaded[src] = new Promise((res, rej) => {
     const s = document.createElement('script'); s.src = src; s.onload = res;
-    s.onerror = () => { delete loaded[src]; rej(new Error('ما انحملت أداة الباركود، تأكد من النت')); };
+    s.onerror = () => { delete loaded[src]; rej(new Error(bad)); };
     document.head.appendChild(s);
   }));
 }
@@ -208,16 +208,19 @@ function notifRow(n) {
   return `<button class="row ${n.is_read ? '' : 'unread'}" data-n="${n.id}" data-k="${esc(n.kind)}"><span class="dot ${n.severity}"></span><div class="main"><b>${esc(n.title)}</b><span style="white-space:pre-line">${esc(n.body)}</span></div><div class="end"><span class="small muted">${ago(n.created_at)}</span></div></button>`;
 }
 // act: زر يطلع بآخر السطر
+// النقل ينسجل سحب من مخزن واستلام بالثاني، بس يطلع باسمه
+const isShift = m => !!m.transfer_id || /^نقل /.test(m.reason || '');
+const moveName = m => m.type === 'adjust' && m.reversal_of ? 'تصحيح' : isShift(m) ? 'نقل' : (TYPE[m.type] || TYPE.out).t;
 function moveRow(m, clickable, act = '') {
   const fix = m.type === 'adjust' && m.reversal_of;
-  const ty = fix ? { t: 'تصحيح', cls: 'mv-adjust' } : (TYPE[m.type] || TYPE.out);
+  const ty = fix ? { cls: 'mv-adjust' } : (TYPE[m.type] || TYPE.out);
   const q = Math.abs(+m.qty);
   const sign = m.type === 'adjust' ? (+m.qty > 0 ? '+' : '−') : ty.sign;
   const tag = m.reversed_by ? ' <span class="pill warn">مُصححة</span>' : '';
   const open = clickable ? `<button class="row" data-mv="${m.id}">` : '<div class="row" style="cursor:default">';
   const close = clickable ? '</button>' : '</div>';
-  return `${open}<div class="main"><b>${m.items ? esc(m.items.name) + ' · ' : ''}<span class="${ty.cls}">${ty.t}</span>${tag}</b>
-    <span>${esc(m.actor_name || '—')}${m.reason && !fix ? ' · ' + esc(m.reason) : ''}${m.note ? ' · ' + esc(m.note) : ''}</span></div>
+  return `${open}<div class="main"><b>${m.items ? esc(m.items.name) + ' · ' : ''}<span class="${ty.cls}">${moveName(m)}</span>${tag}</b>
+    <span>${esc(m.actor_name || '—')}${!fix && isShift(m) ? ' · ' + esc((m.note || m.reason).replace(/^نقل /, '')) : `${m.reason && !fix ? ' · ' + esc(m.reason) : ''}${m.note ? ' · ' + esc(m.note) : ''}`}</span></div>
     <div class="end"><b class="num ${ty.cls}" ${m.reversed_by ? 'style="text-decoration:line-through;opacity:.6"' : ''}>${sign}${fmt(q)} ${m.items ? `<small>${esc(m.items.unit)}</small>` : ''}</b><span class="small muted">${ago(m.created_at)}</span></div>${act}${close}`;
 }
 
@@ -378,6 +381,6 @@ const FEATURES = [
 ];
 const featureOn = (off, k) => ![k, ...(FEATURES.find(f => f.k === k).needs || [])].some(x => off?.includes(x));
 
-const UI = { FEATURES, featureOn, $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, daysText, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, latin, phoneNo, emailError, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
+const UI = { FEATURES, featureOn, $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, dateStr, timeStr, daysText, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, moveName, latin, phoneNo, emailError, waLink, isIOS, standalone, installCard, swReady, makePush, loadScript, qrSvg, qrPng, onExpired: null };
 window.UI = UI;
 })();

@@ -35,7 +35,7 @@ window.MKLanding = function (ctx) {
         <div id="l-inv"></div>
         <h1>كل شي يطلع من مخزنك، يوصلك</h1>
         <p>مخزني يسجل كل سحب واستلام بمطعمك أو الكافيه، وينبهك بموبايلك أول ما تطلع مادة أو تقرب تخلص.</p>
-        ${cta()}<small id="l-note">ما تحتاج بطاقة ولا جهاز خاص</small></div>
+        <div class="land-go">${cta()}<a class="btn line" href="#/demo">شوف مثال</a></div><small id="l-note">ما تحتاج بطاقة ولا جهاز خاص</small></div>
         ${pic('land-pic', 'موبايل المدير وصله إشعار: علي سحب 4 كيلو لحم غنم', `<b class="num">9:14</b>${NOTIF}`)}</section>
       <section class="land-box"><h2>شنو فكرة مخزني؟</h2><div class="land-idea">${IDEA.map(([h, ic, li]) => `<div class="${ic}"><b>${h}</b><ul>${li.map(t => `<li>${I[ic]}<span>${t}</span></li>`).join('')}</ul></div>`).join('')}</div></section>
       ${PARTS.map(([h, p, alt, html]) => `<section class="land-part"><div><h2>${h}</h2><p>${p}</p></div>${pic('land-card', alt, html)}</section>`).join('')}
@@ -43,7 +43,7 @@ window.MKLanding = function (ctx) {
       <section class="land-box"><h2>شلون تبدي</h2><ol class="land-steps">${STEPS.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('')}</ol></section>
       <section class="land-box" id="l-price" hidden></section>
       <section class="land-box"><h2>أسئلة تتكرر</h2><div class="list">${FAQ.map(([q, a]) => `<details class="fold"><summary><b>${q}</b></summary><p>${a}</p></details>`).join('')}</div></section>
-      <section class="land-end"><h2>جرّبه بمطعمك</h2><p>5 أيام مجاناً، وإذا ما عجبك تتركه.</p>${cta('block')}<a class="btn ghost block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, ask)}">اسألنا واتساب</a></section>
+      <section class="land-end"><h2>جرّبه بمطعمك</h2><p>5 أيام مجاناً، وإذا ما عجبك تتركه.</p>${cta('block')}<a class="btn ghost block" href="#/demo">شوف مثال قبل ما تسجل</a><a class="btn ghost block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, ask)}">اسألنا واتساب</a></section>
       <footer class="small muted center"><a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></footer></div>`;
     window.scrollTo(0, 0);
     const box = $('.land');

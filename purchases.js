@@ -2,7 +2,7 @@
 window.MKPurchases = function (ctx) {
   'use strict';
   const { on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, copy, failBox, canWrite, itemCost, loadItems, loadSups, itemForm,
-    isoDay, dayText, daysTo, dateStr, batchRow, bindBatchRows, scanBarcode, findByCode, saveFile, fileName, printDoc, docTable, stockState, priceDiff } = ctx;
+    isoDay, dayText, daysTo, dateStr, batchRow, bindBatchRows, scanBarcode, findByCode, saveFile, fileName, printDoc, docTable, stockState, isLow, priceDiff } = ctx;
 
   // 07701234567 → 9647701234567
   function phoneNorm(v) {
@@ -286,14 +286,14 @@ window.MKPurchases = function (ctx) {
   /* ---------- قائمة الطلب ---------- */
   let order = null, orderRid = null;
   // اللي يكفي أسبوع حسب السحب الفعلي، أو لحد ضعف الحد الأدنى، الأكثر بينهم
-  const suggest = it => { const s = Math.max(+it.stock, 0), need = Math.max(+it.min_qty * 2 - s, +it.min_qty, (it.use || 0) * 7 - s, 1); return Math.ceil(need - 1e-6); };
+  const suggest = it => { const s = Math.max(+it.stock, 0) + (it.other || 0), need = Math.max(+it.min_qty * 2 - s, +it.min_qty, ((it.use || 0) + (it.otherUse || 0)) * 7 - s, 1); return Math.ceil(need - 1e-6); };
   routes.order = async () => {
     shell('more', '<div class="empty">لحظة…</div>', { back: '#/more', title: 'قائمة الطلب' });
     try {
       await Promise.all([loadItems(true), loadSups(true)]);
       const items = S.items.filter(i => !i.archived);
       if (!order || orderRid !== rid()) { order = {}; orderRid = rid(); }
-      items.filter(i => stockState(i)[0] !== 'ok').forEach(i => { if (order[i.id] === undefined) order[i.id] = suggest(i); });
+      items.filter(isLow).forEach(i => { if (order[i.id] === undefined) order[i.id] = suggest(i); });
       const draw = () => {
         const list = items.filter(i => order[i.id] !== undefined), groups = new Map();
         list.forEach(i => { const s = S.sups.find(x => x.id === i.supplier_id && !x.archived); const k = s?.id || ''; if (!groups.has(k)) groups.set(k, { s, list: [] }); groups.get(k).list.push(i); });
@@ -301,7 +301,7 @@ window.MKPurchases = function (ctx) {
         $('#main').innerHTML = `<div class="stack">
           <div class="note">المواد اللي خلصت أو قربت تخلص، والكمية تكفي أسبوع تقريباً. عدّل الكميات ودزها للمورد. الكمية 0 ما تنرسل.</div>
           ${sorted.map((g, gi) => `<div class="section-h" style="margin-bottom:0"><h2>${g.s ? esc(g.s.name) : 'بدون مورد محدد'}</h2></div>
-            <div class="list">${g.list.map(i => `<div class="count-row"><div><b>${esc(i.label)}</b><div class="small muted">الموجود <span class="num">${fmt(i.stock)}</span> ${esc(i.unit)}${/^(يكفي|يخلص)/.test(stockState(i)[1]) ? ` (${stockState(i)[1]})` : ''} · الكلفة تقريباً <span class="num" data-oc="${i.id}">${money((+order[i.id] || 0) * itemCost(i))}</span></div></div>
+            <div class="list">${g.list.map(i => `<div class="count-row"><div><b>${esc(i.label)}</b><div class="small muted">الموجود <span class="num">${fmt(+i.stock + (i.other || 0))}</span> ${esc(i.unit)}${/^(يكفي|يخلص)/.test(stockState(i)[1]) ? ` (${stockState(i)[1]})` : ''} · الكلفة تقريباً <span class="num" data-oc="${i.id}">${money((+order[i.id] || 0) * itemCost(i))}</span></div></div>
               <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-o="${i.id}" value="${esc(order[i.id])}" aria-label="كمية ${esc(i.name)}"></div>`).join('')}</div>
             <div class="row2"><button class="btn sm" data-wa="${gi}">إرسال واتساب</button><button class="btn ghost sm" data-cp="${gi}">نسخ</button></div>
             ${canWrite() && on('purchases') ? `<button class="btn ghost sm" data-inv="${gi}">وصلت البضاعة؟ حوّلها لفاتورة</button>` : ''}`).join('') || '<div class="card empty">كل المواد متوفرة 👌</div>'}

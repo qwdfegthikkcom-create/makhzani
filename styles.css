@@ -214,6 +214,9 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .qr-box .qr img,.qr-box .qr svg{width:100%;height:auto;display:block}
 .code-big{font-size:34px;font-weight:700;letter-spacing:6px;direction:ltr} input.code-big{min-height:64px} input.code-big::placeholder{color:var(--line)}
 
+/* شريط المطعم التجريبي، بكل صفحاته */
+.demo-bar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#14213d;color:#fff;font-size:14px;padding:8px 8px 8px 8px;padding-inline-start:14px;border-radius:14px;margin-bottom:10px}
+.demo-bar .btn{flex:none}
 .offline-bar{position:sticky;top:0;z-index:30;background:var(--warn-bg);color:var(--warn);text-align:center;font-size:13.5px;font-weight:600;padding:7px 12px;border-radius:12px;margin-bottom:10px}
 .diff-pos{color:var(--ok)} .diff-neg{color:var(--bad)}
 .count-row{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
@@ -370,6 +373,8 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .land-hero p{margin:0;font-size:17px;color:#cdd5e6;max-width:44ch}
 .land-hero .btn{margin-top:6px;padding:0 26px}
 .land-hero small{font-size:13.5px;color:#aab5cd}
+.land-go{display:flex;flex-wrap:wrap;gap:0 10px}
+.land-hero .btn.line{background:transparent;border:1px solid #5d6b8c;color:#fff}
 .land-gift{display:flex;gap:10px;align-items:center;border:1px solid rgba(245,165,36,.55);border-radius:14px;padding:10px 14px;font-size:14.5px}
 .land-gift svg{width:24px;height:24px;flex:none;color:#f5a524}
 .land-pic{justify-self:center;width:min(100%,290px)}
@@ -440,3 +445,5 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .card.offer{display:grid;justify-items:center;gap:4px;padding:20px;border:2px solid var(--accent)}
 .card.offer .was{font-size:21px} .card.offer>b{font-size:36px;line-height:1.15} .card.offer>span:not(.tag){color:var(--muted)}
 .card.offer .tag{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:3px 14px;font-weight:700;font-size:14px}
+.f-t{margin-bottom:6px;font-weight:600;font-size:14px}
+fieldset.pick{border:1px solid var(--line);border-radius:14px;margin:0;padding:4px 14px 6px;min-width:0} .pick legend{font-size:14px;font-weight:600;padding:0 6px;margin-inline-start:-6px} .pick .switch+.switch{border-top:1px solid var(--line)}

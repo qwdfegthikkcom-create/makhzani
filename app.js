@@ -1,9 +1,10 @@
 /* مخزني — التطبيق */
 (function () {
 'use strict';
+const VERSION = (document.currentScript?.src.match(/[?&]v=(\d+)/) || [])[1] || '';
 
 /* ================= أدوات ================= */
-const { FEATURES, featureOn, $, $$, esc, fmt, money, uuid, store, WHATSAPP, daysText, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, isIOS, standalone, installCard, latin, phoneNo, emailError, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
+const { FEATURES, featureOn, $, $$, esc, fmt, money, uuid, store, WHATSAPP, daysText, dateStr, timeStr, TYPE, I, toast, beep, sheet, closeSheet, confirmBox, busy, priceDiff, notifRow, moveRow, moveName, isIOS, standalone, installCard, latin, phoneNo, emailError, waLink, swReady, makePush, loadScript, qrSvg, qrPng } = window.UI;
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
 
 function startOf(period) {
@@ -52,9 +53,8 @@ function saveFile(name, blob) {
   toast('نزل الملف: ' + name, 'ok');
 }
 const fileName = t => `${t} - ${S.rest.name} - ${isoDay()}.xlsx`.replace(/[\\/:*?"<>|]/g, ' ');
-const TYPE_NAME = m => m.reversal_of ? 'تصحيح' : (TYPE[m.type] || TYPE.out).t;
 const moveSheetRows = list => [['التاريخ', 'المادة', 'النوع', 'الكمية', 'الوحدة', 'كلفة الوحدة (د.ع)', 'القيمة (د.ع)', 'السبب', 'ملاحظة', 'منو سجّلها', 'الحالة'],
-  ...list.map(m => [new Date(m.created_at), m.items?.name, TYPE_NAME(m), +m.qty, m.items?.unit, +m.cost_iqd, Math.round(+m.qty * m.cost_iqd), m.reason, m.note, m.actor_name, m.reversed_by ? 'ملغية' : ''])];
+  ...list.map(m => [new Date(m.created_at), m.items?.name, moveName(m), +m.qty, m.items?.unit, +m.cost_iqd, Math.round(+m.qty * m.cost_iqd), m.reason, m.note, m.actor_name, m.reversed_by ? 'ملغية' : ''])];
 const stockRows = () => [['المادة', 'المخزن', 'القسم', 'الموجود', 'الوحدة', 'الحد الأدنى', 'سعر الوحدة', 'العملة', 'القيمة (د.ع)', 'أقرب صلاحية'],
   ...S.items.filter(i => !i.archived).map(i => [i.name, storeName(i.store), i.category, +i.stock, i.unit, +i.min_qty, +i.cost_price, i.cost_currency === 'USD' ? 'دولار' : 'دينار', Math.round(Math.max(+i.stock, 0) * itemCost(i)), window.MKExport.day(i.expiry_date)])];
 // طباعة أو حفظ PDF من نافذة الطباعة
@@ -88,11 +88,18 @@ const rid = () => S.rest?.id;
 // المخازن الثلاثة. اسم كل واحد يكتبه المدير
 const STORES = ['المخزن الأول', 'المخزن الثاني', 'المخزن الثالث'];
 const storeName = (n, names = S.rest?.store_names) => names?.[(n || 1) - 1] || STORES[(n || 1) - 1];
-// نفس الاسم بمخزنين: label يگول المادة بيا مخزن، حتى ما يختار الغلط
+const nameKey = i => i.name.trim().toLowerCase();
+// نفس المادة بمخزنين: label يگول المادة بيا مخزن حتى ما يختار الغلط. other و otherUse: الموجود والسحب بالمخازن الثانية.
+// lead: المادة الأساسية منهم، هي اللي تطلع بالنواقص وقائمة الطلب حتى ما تنطلب مرتين
 function labels(list, names) {
-  const k = i => i.name.trim().toLowerCase(), n = {};
-  list.forEach(i => { if (!i.archived) n[k(i)] = (n[k(i)] || 0) + 1; });
-  list.forEach(i => { i.label = n[k(i)] > 1 ? `${i.name} (${storeName(i.store, names)})` : i.name; });
+  const same = {};
+  list.forEach(i => { if (!i.archived) (same[nameKey(i)] ||= []).push(i); });
+  list.forEach(i => {
+    const all = same[nameKey(i)] || [], twins = i.archived || all.length < 2 ? [] : all.filter(x => x !== i && x.unit === i.unit);
+    i.label = all.length > 1 ? `${i.name} (${storeName(i.store, names)})` : i.name;
+    i.other = twins.reduce((a, x) => a + Math.max(+x.stock, 0), 0); i.otherUse = twins.reduce((a, x) => a + (x.use || 0), 0);
+    i.lead = !twins.some(x => +x.min_qty > +i.min_qty || +x.min_qty === +i.min_qty && (x.store || 1) < (i.store || 1));
+  });
   return list;
 }
 const canWrite = () => S.rest && S.rest.is_active && new Date(S.rest.subscription_ends_at) > new Date();
@@ -128,6 +135,8 @@ function render() {
   const h = location.hash.replace(/^#\/?/, '');
   const [name, ...args] = h.split('/');
   closeSheet();
+  if (name === 'demo') return S.mode ? location.reload() : startDemo();
+  if (S.demo && REAL.includes(name)) return location.reload();
   // لوحة الإدارة صارت تطبيق لحالها، والروابط القديمة تروح لها
   if (name === 'admin') return location.replace('panel/' + (args.length ? '#/' + args.join('/') : ''));
   // روابط QR على الرفوف
@@ -169,6 +178,20 @@ function render() {
   if (name !== 'enter' && !standalone() && (!name || !LP.known())) return LP.page();
   return welcome();
 }
+
+/* ================= المطعم التجريبي (demo.js): نفس الصفحات ببيانات مثال، بدون سيرفر وبدون حفظ ================= */
+const REAL = ['', 'about', 'enter', 'login', 'signup', 'code', 'staff-login', 'pay', 'account']; // تطلع الزائر من المثال، والصفحة تنفتح من جديد نظيفة
+async function startDemo() {
+  $('#app').innerHTML = '<div class="empty">نجهز المثال…</div>';
+  try { await loadScript('demo.js?v=' + VERSION, 'ما انفتح المثال. تأكد من النت وجرب مرة ثانية'); }
+  catch (e) { history.replaceState(null, '', location.pathname + '#/about'); render(); return toast(e.message, 'danger'); }
+  API.unlisten();
+  Object.assign(S, { demo: true, mode: 'owner', hold: false, staff: null, sItems: [], queue: [], failed: [], fresh: null, del: null, rests: [window.MKDemo({ S, API, store, push, isoDay })] });
+  S.rest = S.rests[0]; S.unread = 0; $$('.offline-bar').forEach(b => b.remove());
+  enterRestaurant();
+  history.replaceState(null, '', location.pathname + '#/home'); render();
+}
+const demoBar = () => S.demo ? '<div class="demo-bar"><span><b>هذا مثال.</b> جرّب كلشي براحتك</span><a class="btn sm" href="#/signup">سجّل مطعمك</a></div>' : '';
 
 /* ================= الترحيب والدخول ================= */
 function welcome() {
@@ -513,6 +536,7 @@ API.onSignedOut(() => { if (!leaving && S.mode === 'owner') { sessionLost(); go(
 function shell(active, body, { title, sub, back, pay } = {}) {
   const nav = [['home', 'الرئيسية', I.home], ['items', 'المخازن', I.box], ['log', 'السجل', I.log], ['alerts', 'التنبيهات', I.bell], ['more', 'المزيد', I.more]];
   $('#app').innerHTML = `<div class="shell">
+    ${demoBar()}
     <header class="topbar">
       ${back ? `<a class="icon-btn" href="${back}" aria-label="رجوع">${I.back}</a>` : active === 'home' ? '' : `<div class="logo-mark">م</div>`}
       <div class="title"><b>${esc(title || S.rest?.name || 'مخزني')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
@@ -541,11 +565,12 @@ const lasts = it => it.use > 0 && +it.stock > 0 ? Math.floor(+it.stock / it.use 
 function stockState(it) {
   const s = +it.stock;
   if (s < 0) return ['bad', 'بالسالب'];
-  if (s === 0) return ['bad', 'خالص'];
-  const d = lasts(it);
+  const all = s + (it.other || 0); // إذا أكو منها بمخزن ثاني، ما تحتاج شراء، تحتاج نقل
+  if (all === 0) return ['bad', 'خالص'];
+  const d = lasts({ stock: all, use: (it.use || 0) + (it.otherUse || 0) });
   if (d !== null && d < 3) return ['warn', d ? 'يكفي ' + daysText(d) : 'يخلص اليوم'];
-  if (+it.min_qty > 0 && s <= +it.min_qty) return ['warn', 'قرب يخلص'];
-  return ['ok', 'متوفر'];
+  if (+it.min_qty > 0 && all <= +it.min_qty) return ['warn', 'قرب يخلص'];
+  return s === 0 ? ['', 'خالص هنا'] : ['ok', 'متوفر'];
 }
 // آخر نسخة من الصفحة تطلع مباشرة، وبعدها تتحدث من السيرفر. load ترجع البيانات و draw يرسمها
 async function live(key, load, draw, seed) {
@@ -604,7 +629,7 @@ routes.home = () => {
     bindNotifRows();
   });
 };
-const isLow = i => stockState(i)[0] !== 'ok';
+const isLow = i => +i.stock < 0 || i.lead !== false && ['bad', 'warn'].includes(stockState(i)[0]);
 function itemRow(it, where) {
   const [k, t] = stockState(it);
   return `<a class="row" href="#/item/${it.id}">${PH.tag(it)}<div class="main"><b>${esc(it.name)}</b><span>${esc(where ? storeName(it.store) : it.category)}${it.is_critical ? ' · مهمة' : ''}${it.expiry_date ? ' · صلاحية ' + dayText(it.expiry_date) : ''}${it.archived ? ' · مؤرشفة' : ''}</span></div>
@@ -666,6 +691,7 @@ routes.items = arg => {
           return `<a class="card store" href="#/items/${n}"><span class="store-ic">${I.box}<i class="num">${n}</i></span><div class="main"><b>${esc(storeName(n))}</b><span>${a.length ? `${nItems(a.length)}${v ? ` · <span class="num">${money(v)}</span>` : ''}` : canWrite() ? 'ماكو مواد بعد. اضغط وضيف' : 'ماكو مواد بعد'}</span>${few ? `<span class="pill warn">${few === 1 ? 'مادة' : few === 2 ? 'مادتين' : fmt(few)} تحتاج شراء</span>` : ''}</div><span class="go">${I.back}</span></a>`;
         }).join('')}
           ${all ? `<div class="card banner"><span>قيمة كل المخازن تقريباً</span><b class="num">${money(all)}</b></div>` : ''}
+          ${active.some(i => +i.stock > 0) && canWrite() ? `<a class="btn ghost sm" href="#/shift">${I.swap} نقل من مخزن لمخزن</a>` : ''}
           ${canWrite() ? '<button type="button" class="btn ghost sm" id="ren">✏️ غيّر أسماء المخازن</button>' : ''}
           ${active.length ? '<a class="btn ghost sm" href="#/labels">🖨️ طباعة ملصقات QR</a>' : ''}</div></div>`;
       if (active.length) bind();
@@ -819,7 +845,7 @@ routes.item = async id => {
     const [moves, batches, prices] = await Promise.all([API.movements(rid(), { itemId: id, limit: 60 }), API.batches(rid(), { itemId: id }), API.itemPrices(rid(), id)]);
     const cost = p => p.currency === 'USD' ? '$' + fmt(p.unit_cost) : money(p.unit_cost);
     const undated = +it.stock - batches.reduce((a, b) => a + +b.qty_left, 0);
-    const [k, t] = stockState(it);
+    const [k, t] = stockState(it), twins = it.archived ? [] : S.items.filter(i => i !== it && !i.archived && nameKey(i) === nameKey(it));
     $('.topbar .title b').textContent = it.name; $('.topbar .icon-btn').href = '#/items/' + (it.store || 1);
     $('#main').innerHTML = `
       <div class="hero">${PH.tag(it, 'lg')}<span class="lbl">${esc(storeName(it.store))} · ${esc(it.category)} · <span class="pill ${k}">${t}</span></span>
@@ -831,7 +857,8 @@ routes.item = async id => {
         <a class="action in" href="#/move/in/${it.id}">${I.in}<span>استلام</span></a>
         <a class="action out" href="#/move/out/${it.id}">${I.out}<span>سحب</span></a>
         <a class="action" href="#/move/waste/${it.id}" style="color:var(--bad)">${I.trash}<span style="color:var(--ink)">تالف</span></a>
-      </div>` : ''}
+      </div>${+it.stock > 0 && !it.archived ? `<a class="btn ghost block" style="margin-top:10px" href="#/shift/new/${it.id}">${I.swap} انقل كمية لمخزن ثاني</a>` : ''}` : ''}
+      ${twins.length ? `<div class="list" style="margin-top:10px">${twins.map(i => `<a class="row" href="#/item/${i.id}"><div class="main"><b>${esc(storeName(i.store))}</b><span>نفس المادة هناك</span></div><b class="num">${fmt(i.stock)} <small>${esc(i.unit)}</small></b></a>`).join('')}</div>` : ''}
       <div class="card" style="margin-top:10px;text-align:center">
         <div class="qr-box" style="padding:0"><div class="qr" style="width:180px">${qrSvg(BASE + '#/q/' + it.id)}</div>
         <p class="small muted" style="margin:0">صوّره بكاميرة أي موبايل، فتنفتح المادة للسحب مباشرة</p></div>
@@ -904,9 +931,8 @@ function bindMoveRows(list) {
 function moveSheet(m) {
   if (!m) return;
   const fix = m.type === 'adjust' && m.reversal_of;
-  const ty = fix ? { t: 'تصحيح' } : (TYPE[m.type] || TYPE.out);
   const can = canWrite() && !m.reversed_by && !m.reversal_of && !m.invoice_id && !m.sale_id && !m.transfer_id;
-  sheet(`<h3>${m.items ? esc(m.items.name) + ' · ' : ''}${ty.t}</h3>
+  sheet(`<h3>${m.items ? esc(m.items.name) + ' · ' : ''}${moveName(m)}</h3>
     <div class="list" style="margin-bottom:12px">
       <div class="row" style="cursor:default"><div class="main"><span>الكمية</span></div><b class="num">${fmt(Math.abs(+m.qty))} ${m.items ? esc(m.items.unit) : ''}</b></div>
       <div class="row" style="cursor:default"><div class="main"><span>منو سجّلها</span></div><b>${esc(m.actor_name || '—')}</b></div>
@@ -920,7 +946,7 @@ function moveSheet(m) {
     ${fix ? '<div class="note">هاي حركة تصحيح لحركة ثانية غلط.</div>' : ''}
     ${m.invoice_id ? `<a class="btn ghost block" href="#/invoice/${m.invoice_id}">🧾 شوف الفاتورة</a>` : ''}
     ${m.sale_id ? `<a class="btn ghost block" href="#/sales/${m.sale_id}">🧾 شوف البيع</a>` : ''}
-    ${m.transfer_id ? `<a class="btn ghost block" href="#/transfer/${m.transfer_id}">🚚 شوف النقل</a>` : ''}
+    ${m.transfer_id ? `<a class="btn ghost block" href="#/${m.reason === 'نقل بين المخازن' ? 'shift' : 'transfer'}/${m.transfer_id}">🚚 شوف النقل</a>` : ''}
     ${m.request_id ? `<a class="btn ghost block" href="#/requests/${m.request_id}" style="margin-bottom:12px">🙋 شوف الطلب</a>` : ''}
     ${can ? `<div class="stack"><label class="f">سبب التصحيح <small>(اختياري)</small><input class="input" id="rv-r" maxlength="120"></label>
       <button class="btn danger block" id="rv-go">إلغاء هاي الحركة (تصحيح)</button>
@@ -934,7 +960,7 @@ function moveSheet(m) {
 
 /* ---------- استلام / سحب / تالف (المدير) ---------- */
 routes.move = async (type = 'out', itemId) => {
-  if (!TYPE[type] || type === 'adjust') type = 'out';
+  if (!REASONS[type]) type = 'out';
   shell('home', '<div class="empty">لحظة…</div>', { back: itemId ? '#/item/' + itemId : '#/home', title: TYPE[type].t });
   if (!canWrite()) { $('#main').innerHTML = '<div class="note bad">الاشتراك منتهي، ما تگدر تسجل حركات.</div>'; return; }
   try {
@@ -952,6 +978,7 @@ routes.move = async (type = 'out', itemId) => {
         ${type === 'in' ? `<div class="row2"><label class="f">سعر الوحدة<small>اختياري، يصير سعر المادة</small><input class="input" id="m-cost" type="number" inputmode="decimal" min="0" step="any" placeholder="${sel ? fmt(sel.cost_price) : ''}"></label>
           <label class="f">تنتهي صلاحيتها<small>اختياري</small><input class="input" id="m-exp" type="date"></label></div>
           <a class="note banner" href="#/invoice/new" style="text-decoration:none"><span>عندك فاتورة بيها أكثر من مادة؟</span><b>سجّل فاتورة</b></a>` : ''}
+        ${type === 'out' && (sel ? +sel.stock > 0 : items.some(i => +i.stock > 0)) ? `<a class="note banner" href="#/shift/new${sel ? '/' + sel.id : ''}" style="text-decoration:none"><span>توديها لمخزن ثاني؟</span><b>سوّي نقل</b></a>` : ''}
         ${type === 'out' && S.rests.length > 1 ? '<a class="note banner" href="#/transfer/new" style="text-decoration:none"><span>توديها لفرعك الثاني؟</span><b>سوّي نقل</b></a>' : ''}
         ${type === 'waste' ? '<a class="note banner" href="#/spoil" style="text-decoration:none"><span>أكلة جاهزة خربت؟</span><b>سجّل الأكلة</b></a>' : ''}
         <div><div class="f" style="margin-bottom:6px;font-weight:600;font-size:14px">السبب</div><div class="chips">${REASONS[type].map(r => `<button type="button" class="chip" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>
@@ -1042,16 +1069,17 @@ routes.alerts = () => {
 routes.more = () => {
   const days = daysLeft(S.rest);
   shell('more', `<div class="stack"><a class="row card" href="#/help"><span class="icon-btn flat">${I.help}</span><div class="main"><b>شلون أشتغل؟</b><span>شغلك كل يوم، وجواب أسئلتك</span></div></a>
-  <a class="row card" href="#/pay"><span class="icon-btn flat">${I.card}</span><div class="main"><b>الاشتراك والدفع</b><span>السعر، والتحويل، وتأكيد الدفع</span></div><span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></a>
-  <a class="row card" href="#/chat"><span class="icon-btn flat">${I.chat}</span><div class="main"><b>راسل الإدارة</b><span>عندك سؤال أو مشكلة؟ اكتبلنا ونجاوبك هنا</span></div><span class="pill warn hide" id="m-chat">رسالة جديدة</span></a>
+  ${S.demo ? '' : `<a class="row card" href="#/pay"><span class="icon-btn flat">${I.card}</span><div class="main"><b>الاشتراك والدفع</b><span>السعر، والتحويل، وتأكيد الدفع</span></div><span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></a>
+  <a class="row card" href="#/chat"><span class="icon-btn flat">${I.chat}</span><div class="main"><b>راسل الإدارة</b><span>عندك سؤال أو مشكلة؟ اكتبلنا ونجاوبك هنا</span></div><span class="pill warn hide" id="m-chat">رسالة جديدة</span></a>`}
   ${G.groups()}</div>
   ${S.rests.length > 1 ? `<div class="section-h"><h2>مطاعمي</h2><a href="#/branches"><b>قارن بينهم</b></a></div><div class="list">${S.rests.map(r => `<button class="row" data-rest="${r.id}"><div class="main"><b>${esc(r.name)}</b><span>كود ${esc(r.code)}</span></div>${r.id === rid() ? '<span class="pill ok">الحالي</span>' : r.is_active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('')}</div>` : ''}
-  <div class="stack" style="margin-top:16px">
+  ${S.demo ? '<div class="stack" style="margin-top:16px"><a class="btn block" href="#/signup">سجّل مطعمك</a><a class="btn ghost block" href="#/about">طلعني من المثال</a></div>' : `<div class="stack" style="margin-top:16px">
     <button class="btn ghost block" id="newrest">${I.plus} إضافة مطعم أو فرع ثاني</button>
     <button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button>
     <a class="small muted center" href="#/account" style="padding:10px">حذف حسابي</a>
-  </div>`, { title: 'المزيد' });
+  </div>`}`, { title: 'المزيد' });
   G.bindGroups();
+  if (S.demo) return;
   if (on('chat')) API.chatUnread(rid()).then(n => $('#m-chat')?.classList.toggle('hide', !n), () => {});
   $$('[data-rest]').forEach(b => b.onclick = () => switchRest(b.dataset.rest));
   $('#out').onclick = ownerLogout;
@@ -1134,16 +1162,16 @@ routes.team = async () => {
     const link = BASE + '?r=' + S.rest.code;
     const isOwner = S.rest.my_role === 'owner';
     $('#main').innerHTML = `
-      <div class="card stack" style="text-align:center">
+      ${S.demo ? '<div class="note">الموظف يدخل من موبايله بكود مطعمك ورمزه السري، ويشوف المواد اللي يسحب منها بس. الكود يطلعلك هنا من تسجل مطعمك.</div>' : `<div class="card stack" style="text-align:center">
         <span class="muted small">كود المطعم لدخول الموظفين</span>
         <span class="code-big">${esc(S.rest.code)}</span>
         <div class="row2"><button class="btn ghost sm" id="cp">نسخ رابط الدخول</button><button class="btn ghost sm" id="qr">${I.qr} QR للموظفين</button></div>
         <a class="btn block" href="#/staff-login/${esc(S.rest.code)}">${I.user} افتح صفحة الموظف هنا</a>
         <span class="muted small">جرّبها من موبايلك بدون ما تطلع من حسابك. اكتب رمز الموظف، ومن تضغط خروج ترجع لحسابك.</span>
-      </div>
+      </div>`}
       <div class="section-h"><h2>الموظفين (${list.length})</h2></div>
-      <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.can_sell && on('sales') ? ' · يسجل البيع' : ''}${s.must_ask && on('requests') ? ' · يطلب موافقة' : ''}${s.can_count && on('count') ? ' · يجرد' : ''}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
-      <div class="section-h"><h2>المدراء (${mems.length})</h2>${isOwner && canWrite() ? '<button class="btn ghost sm" id="inv">+ دعوة مدير</button>' : ''}</div>
+      <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.can_sell && on('sales') ? ' · يسجل البيع' : ''}${s.must_ask && on('requests') ? ' · يطلب موافقة' : ''}${s.can_count && on('count') ? ' · يجرد' : ''}${s.stores?.length < 3 ? ' · ' + esc(s.stores.map(n => storeName(n)).join('، ')) + ' بس' : ''}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
+      <div class="section-h"><h2>المدراء (${mems.length})</h2>${isOwner && canWrite() && !S.demo ? '<button class="btn ghost sm" id="inv">+ دعوة مدير</button>' : ''}</div>
       <div class="list">${mems.map(m => `<div class="row" style="cursor:default"><span class="icon-btn" style="border:0;background:var(--bg)">${I.shield}</span><div class="main"><b>${esc(m.display_name)}</b><span dir="ltr" style="text-align:right">${esc(m.email)}</span></div>${m.role === 'owner' ? '<span class="pill ok">صاحب المطعم</span>' : isOwner ? `<button class="btn ghost sm" data-rm="${m.user_id}">شيل</button>` : '<span class="pill">مدير</span>'}</div>`).join('')}</div>
       <p class="small muted">المدير يشوف كلشي ويوصله الإشعارات مثلك، بس ما يگدر يضيف أو يشيل مدراء.</p>
       ${canWrite() ? `<button class="fab" id="add" aria-label="إضافة موظف">${I.plus}</button>` : ''}`;
@@ -1159,8 +1187,8 @@ routes.team = async () => {
       if (!await confirmBox(`تشيل ${m.display_name} من مدراء المطعم؟`, 'شيل', true)) return;
       busy(null, async () => { await API.removeMember(rid(), m.user_id); toast('انشال ✓', 'ok'); routes.team(); });
     });
-    $('#cp').onclick = () => copy(link);
-    $('#qr').onclick = () => sheet(`<h3>دخول الموظفين</h3><div class="qr-box"><div class="qr">${qrSvg(link)}</div><span class="code-big">${esc(S.rest.code)}</span><p class="muted small center" style="margin:0">علّقه بالمطبخ أو المخزن. الموظف يصوّره ويكتب رمزه بس.</p></div>`);
+    $('#cp') && ($('#cp').onclick = () => copy(link));
+    $('#qr') && ($('#qr').onclick = () => sheet(`<h3>دخول الموظفين</h3><div class="qr-box"><div class="qr">${qrSvg(link)}</div><span class="code-big">${esc(S.rest.code)}</span><p class="muted small center" style="margin:0">علّقه بالمطبخ أو المخزن. الموظف يصوّره ويكتب رمزه بس.</p></div>`));
     $('#add') && ($('#add').onclick = () => staffForm());
     $$('[data-s]').forEach(b => b.onclick = () => staffForm(list.find(s => s.id === b.dataset.s)));
   } catch (e) { failBox(e); }
@@ -1171,6 +1199,7 @@ function staffForm(s = {}) {
     <form class="stack" id="sf" novalidate>
       <label class="f">الاسم<input class="input" id="s-name" required maxlength="40" value="${esc(s.name || '')}"></label>
       <label class="f">الصلاحية<select class="input" id="s-role"><option value="worker">موظف — سحب وتالف فقط</option><option value="storekeeper" ${s.role === 'storekeeper' ? 'selected' : ''}>أمين مخزن — سحب واستلام</option></select></label>
+      <fieldset class="pick"><legend>المخازن اللي يشوفها ويشتغل بيها</legend>${STORES.map((_, i) => `<label class="switch"><b>${esc(storeName(i + 1))}</b><input type="checkbox" data-sst="${i + 1}" ${!s.stores || s.stores.includes(i + 1) ? 'checked' : ''}></label>`).join('')}</fieldset>
       ${on('sales') ? `<label class="switch"><span><b>يسجل البيع</b><br><small class="muted">يكتب شكد انباع من كل أكلة. يشوف سعر البيع بس، وما يشوف الكلفة والربح</small></span><input type="checkbox" id="s-sell" ${s.can_sell ? 'checked' : ''}></label>` : ''}
       ${on('requests') ? `<label class="switch"><span><b>يطلب موافقة قبل ما يسحب</b><br><small class="muted">يدزلك طلب بالمواد، وتوافق أو ترفض من موبايلك. وما تنقص من المخزن إلا بعد موافقتك</small></span><input type="checkbox" id="s-ask" ${s.must_ask ? 'checked' : ''}></label>` : ''}
       ${on('count') ? `<label class="switch"><span><b>يجرد المخزن</b><br><small class="muted">يعد المواد ويكتبها من موبايله. وما يتغير شي بالمخزن إلا بعد موافقتك</small></span><input type="checkbox" id="s-cnt" ${s.can_count ? 'checked' : ''}></label>` : ''}
@@ -1185,10 +1214,12 @@ function staffForm(s = {}) {
       const err = m => { $('#s-err').innerHTML = `<div class="err">${esc(m)}</div>`; };
       if (name.length < 2) return err('اكتب اسم الموظف');
       if ((isNew || pin) && !/^\d{4,6}$/.test(pin)) return err('الرمز لازم 4 إلى 6 أرقام');
+      const stores = $$('[data-sst]', el).filter(x => x.checked).map(x => +x.dataset.sst);
+      if (!stores.length) return err('اختار مخزن واحد على الأقل');
       // الميزة الموقوفة ما يطلع زرها، فاختياره القديم يبقى
       const sell = $('#s-sell')?.checked ?? !!s.can_sell, ask = $('#s-ask')?.checked ?? !!s.must_ask, count = $('#s-cnt')?.checked ?? !!s.can_count;
       busy($('#s-go'), async () => {
-        await API.saveStaff(rid(), { id: s.id, name, role: $('#s-role').value, pin: pin || null, active: isNew ? true : $('#s-act').checked, can_sell: sell, must_ask: ask, can_count: count });
+        await API.saveStaff(rid(), { id: s.id, name, role: $('#s-role').value, pin: pin || null, active: isNew ? true : $('#s-act').checked, can_sell: sell, must_ask: ask, can_count: count, stores });
         closeSheet(); toast(isNew ? `انضاف ${name}. بلّغه برمزه وكود المطعم ${S.rest.code}` : 'انحفظ ✓', 'ok');
         // أول ما تنفتح الصلاحية، المدير يحدد المواد اللي تنقص ويه بيع الموظف
         if (sell && !s.can_sell && on('sales')) go('#/deduct'); else routes.team();
@@ -1219,12 +1250,12 @@ routes.settings = () => {
         ${push.banner(true)}
       </div>
       <button class="btn block" id="st-go">حفظ الإعدادات</button>
-      <div class="card stack">
+      ${S.demo ? '' : `<div class="card stack">
         <h2 style="font-size:17px">الاشتراك</h2>
         <div class="banner"><span>${r.plan === 'trial' ? 'فترة تجريبية' : 'اشتراك فعّال'} <span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></span>${PAY_BTN}</div>
         <p class="small muted" style="margin:0">كود المطعم: <b class="num">${esc(r.code)}</b></p>
       </div>
-      ${installCard()}
+      ${installCard()}`}
       <p class="small muted center" style="margin:0"><a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">شروط الاستخدام</a></p>
     </form>`, { back: '#/more', title: 'الإعدادات' });
   push.bind();
@@ -1413,7 +1444,7 @@ const canHear = () => { const x = MKS.staffInfo(); return !!(x?.ask || x?.count)
 const redrawStaff = () => { if (S.staff && ($('.tiles') || $('#sc-mine')) && document.activeElement?.id !== 'q') staffHome.redraw?.(); };
 async function staffHome(args) {
   const sub = args[0];
-  const roleIn = S.staff.role === 'storekeeper';
+  const roleIn = S.staff.role === 'storekeeper', mine = () => MKS.staffInfo()?.my_stores || [];
   if (['sale', 'waste', 'count'].includes(sub)) {
     const w = sub === 'waste', count = sub === 'count';
     wedgeFn = count ? c => { if (S.mode === 'staff' && !$('.backdrop')) CN.find(c); } : null; staffHome.redraw = count ? CN.drawMine : null;
@@ -1449,6 +1480,9 @@ async function staffHome(args) {
   refreshStaffStock();
   if (canHear() && staffPush.token !== S.staff.token) { staffPush.token = S.staff.token; staffPush.sync().then(redrawStaff); }
   const drawGrid = () => {
+    const types = ['out', 'waste', ...(roleIn ? ['in'] : []), ...(roleIn && mine().length > 1 ? ['shift'] : [])];
+    if (!types.includes(sType)) sType = 'out';
+    $('.topbar .title span').textContent = [S.staff.name, roleIn ? 'أمين مخزن' : 'موظف', mine().length === 1 && storeName(mine()[0], MKS.staffInfo().stores)].filter(Boolean).join(' · ');
     // أكثر من مخزن بيه مواد: يختار المخزن أول
     const depots = [...new Set(S.sItems.map(i => i.store || 1))].sort(), names = MKS.staffInfo()?.stores;
     if (depots.length < 2 || !depots.includes(sStore)) sStore = 0;
@@ -1465,7 +1499,7 @@ async function staffHome(args) {
       ${bell ? `<div id="sp">${staffPush.banner().replace('margin-bottom:12px', '')}<button type="button" class="link" id="sp-no">مو هسه</button></div>` : ''}
       ${top.length > 1 ? `<div class="row2">${top.join('')}</div>` : top.join('')}
       <button class="btn block scan-big" id="sscan">📷 مسح QR</button>
-      <div class="seg">${['out', 'waste', ...(roleIn ? ['in'] : [])].map(t => `<button class="${t} ${sType === t ? 'on' : ''}" data-t="${t}">${t === 'out' && RQ.asks() ? 'طلب' : TYPE[t].t}</button>`).join('')}</div>
+      <div class="seg">${types.map(t => `<button class="${t} ${sType === t ? 'on' : ''}" data-t="${t}">${t === 'out' && RQ.asks() ? 'طلب' : typeName(t)}</button>`).join('')}</div>
       ${ask ? RQ.mine() : ''}
       ${sType === 'waste' && info?.dishes.length && info.spoil !== false ? '<a class="note banner" href="#/s/waste" style="text-decoration:none"><span>أكلة جاهزة خربت؟</span><b>سجّل الأكلة</b></a>' : ''}
       <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(sQ)}" autocomplete="off"></div>
@@ -1499,18 +1533,22 @@ async function staffHome(args) {
     if (it) qtySheet(it, '1'); else toast('المادة غير موجودة', 'danger');
   }
 }
+const typeName = t => t === 'shift' ? 'نقل' : TYPE[t].t;
 function qtySheet(it, init) {
+  const names = MKS.staffInfo()?.stores, targets = sType === 'shift' ? MKS.staffInfo().my_stores.filter(n => n !== (it.store || 1)) : [];
+  let to = targets.length === 1 ? targets[0] : 0;
   const type = sType, ask = type === 'out' && RQ.asks(), had = ask ? RQ.basket()[it.id] : 0;
   let v = had ? String(had) : init || '', reason = '';
-  sheet(`${PH.has(it) ? `<div class="center">${PH.tag(it, 'lg')}</div>` : ''}<h3>${ask ? 'طلب' : TYPE[type].t}: ${esc(it.name)}</h3>
-    <p class="muted small center" style="margin:-8px 0 0">الموجود: <span class="num">${fmt(it.stock)}</span> ${esc(it.unit)}</p>
+  sheet(`${PH.has(it) ? `<div class="center">${PH.tag(it, 'lg')}</div>` : ''}<h3>${ask ? 'طلب' : typeName(type)}: ${esc(it.name)}</h3>
+    <p class="muted small center" style="margin:-8px 0 0">${type === 'shift' ? `الموجود ب${esc(storeName(it.store, names))}: ` : 'الموجود: '}<span class="num">${fmt(it.stock)}</span> ${esc(it.unit)}</p>
     <div class="qty-display"><b class="num" id="qv">0</b><span>${esc(it.unit)}</span></div>
     <div class="chips" style="justify-content:center;margin-bottom:10px">${[0.5, 1, 2, 5, 10].map(n => `<button class="chip" data-add="${n}">${n}</button>`).join('')}</div>
     <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k=".">.</button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button></div>
     ${type === 'in' ? '<label class="f" style="margin-top:12px">تاريخ انتهاء الصلاحية <small>(اختياري)</small><input class="input" id="qx" type="date"></label>' : ''}
-    ${ask ? '' : `<div style="margin:14px 0 6px;font-weight:600;font-size:14px">السبب</div>
+    ${type === 'shift' ? `<div style="margin:14px 0 6px;font-weight:600;font-size:14px">تنقلها إلى</div>
+    <div class="seg depots">${targets.map(n => `<button type="button" class="${n === to ? 'on' : ''}" data-to="${n}">${esc(storeName(n, names))}</button>`).join('')}</div>` : ask ? '' : `<div style="margin:14px 0 6px;font-weight:600;font-size:14px">السبب</div>
     <div class="chips">${REASONS[type].map(r => `<button class="chip" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>`}
-    <button class="btn block" id="go" style="margin-top:16px;min-height:56px;font-size:18px">${ask ? (had ? 'عدّل الطلب' : 'ضيفها للطلب') : 'تأكيد ' + TYPE[type].t}</button>
+    <button class="btn block" id="go" style="margin-top:16px;min-height:56px;font-size:18px">${ask ? (had ? 'عدّل الطلب' : 'ضيفها للطلب') : 'تأكيد ' + typeName(type)}</button>
     ${had ? '<button class="btn ghost block" id="q-rm" style="margin-top:10px">شيلها من الطلب</button>' : ''}`, el => {
     const show = () => { $('#qv', el).textContent = v || '0'; };
     show();
@@ -1523,13 +1561,15 @@ function qtySheet(it, init) {
     });
     $$('[data-add]', el).forEach(b => b.onclick = () => { v = String(Math.round((+v || 0) * 1000 + +b.dataset.add * 1000) / 1000); show(); });
     $$('[data-r]', el).forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); $$('[data-r]', el).forEach(x => x.classList.remove('on')); if (on) b.classList.add('on'); reason = on ? b.dataset.r : ''; });
+    $$('[data-to]', el).forEach(b => b.onclick = () => { to = +b.dataset.to; $$('[data-to]', el).forEach(x => x.classList.toggle('on', x === b)); });
     $('#q-rm', el) && ($('#q-rm', el).onclick = () => { RQ.put(it.id, 0); closeSheet(); staffHome.redraw?.(); });
     $('#go', el).onclick = async () => {
       const qty = +v;
       if (!(qty > 0)) { toast('اكتب الكمية', 'danger'); return; }
+      if (type === 'shift' && !to) { toast('اختار المخزن اللي تنقل إله', 'danger'); return; }
       if (ask) { RQ.put(it.id, qty); closeSheet(); return staffHome.redraw?.(); }
       const btn = $('#go', el); btn.disabled = true; btn.textContent = 'لحظة…';
-      const m = { client_id: uuid(), item_id: it.id, type, qty, reason, expiry_date: $('#qx', el)?.value || null, at: Date.now(), name: it.name, unit: it.unit, sid: S.staff.sid, who: S.staff.name };
+      const m = { client_id: uuid(), item_id: it.id, type, qty, reason, expiry_date: $('#qx', el)?.value || null, at: Date.now(), name: it.name, unit: it.unit, sid: S.staff.sid, who: S.staff.name, ...(to ? { to, where: storeName(to, names) } : {}) };
       try {
         const r = await sendOrQueue(m);
         closeSheet();
@@ -1540,20 +1580,21 @@ function qtySheet(it, init) {
         staffHome.redraw && staffHome.redraw();
       } catch (e) {
         if (e.expired) { closeSheet(); return staffExpired(); }
-        btn.disabled = false; btn.textContent = 'تأكيد ' + TYPE[type].t; toast(e.message, 'danger');
+        btn.disabled = false; btn.textContent = 'تأكيد ' + typeName(type); toast(e.message, 'danger');
       }
     };
   });
 }
-const mText = m => m.type === 'count' ? m.name : m.type === 'sale' ? `${m.waste ? 'أكل خربان' : 'بيع'} ${m.name}` : m.type === 'ask' ? `طلب ${m.name}` : `${TYPE[m.type].t} ${fmt(m.qty)} ${m.unit} ${m.name}`;
-const sendMove = (token, m, late) => m.type === 'sale' ? API.staffSale(token, m, late) : m.type === 'ask' ? API.staffRequest(token, m) : m.type === 'count' ? API.staffCount(token, m) : API.staffMove(token, late ? { ...m, note: 'انسجلت بدون إنترنت ' + dateStr(m.at) } : m);
+const mText = m => m.type === 'count' ? m.name : m.type === 'sale' ? `${m.waste ? 'أكل خربان' : 'بيع'} ${m.name}` : m.type === 'ask' ? `طلب ${m.name}` : `${typeName(m.type)} ${fmt(m.qty)} ${m.unit} ${m.name}${m.type === 'shift' ? ' إلى ' + m.where : ''}`;
+const lateNote = (m, late) => late ? 'انسجلت بدون إنترنت ' + dateStr(m.at) : m.note;
+const sendMove = (token, m, late) => m.type === 'shift' ? API.staffStoreMove(token, m, lateNote(m, late)) : m.type === 'sale' ? API.staffSale(token, m, late) : m.type === 'ask' ? API.staffRequest(token, m) : m.type === 'count' ? API.staffCount(token, m) : API.staffMove(token, { ...m, note: lateNote(m, late) });
 // ترسل الحركة أو تحفظها إذا ماكو نت. ترجع sent أو asked (صارت طلب موافقة) أو busy أو offline، وترمي الخطأ إذا السيرفر رفضها
 async function sendOrQueue(m) {
   let r = 'sent';
   // الرصيد المحفوظ هو رصيد السيرفر، والحركات المنتظرة تنضاف عليه بالعرض فقط
   try {
     const x = await sendMove(S.staff.token, m);
-    if (x?.request) { r = 'asked'; RQ.refresh().then(() => staffHome.redraw?.()).catch(() => {}); } else bumpStock(m);
+    if (x?.request) { r = 'asked'; RQ.refresh().then(() => staffHome.redraw?.()).catch(() => {}); } else { bumpStock(m); if (m.type === 'shift') resync(); }
   }
   catch (e) {
     if (e.expired || !(e.network || e.server || !navigator.onLine)) throw e;
@@ -1604,10 +1645,10 @@ async function staffRecent() {
   try {
     const list = await API.staffRecent(S.staff.token);
     const own = m => ['sale', 'ask', 'count'].includes(m.type), wait = myQueue(), sales = wait.filter(own), un = id => `<button type="button" class="btn ghost sm" data-un="${id}">الغيه</button>`;
-    const q = wait.filter(m => !own(m)).map(m => ({ item_name: m.name, unit: m.unit, type: m.type, qty: m.type === 'in' ? m.qty : -m.qty, reason: (m.reason ? m.reason + ' · ' : '') + 'بانتظار الإنترنت', created_at: m.at, undo: true, id: m.client_id }));
+    const q = wait.filter(m => !own(m)).map(m => ({ item_name: m.name, unit: m.unit, type: m.type, qty: m.type === 'in' ? m.qty : -m.qty, reason: (m.type === 'shift' ? `نقل إلى ${m.where} · ` : m.reason ? m.reason + ' · ' : '') + 'بانتظار الإنترنت', created_at: m.at, undo: true, id: m.client_id }));
     const rows = [...q, ...list];
     $('#rl') && ($('#rl').innerHTML = `<div class="list">${sales.map(m => `<div class="row" style="cursor:default"><div class="main"><b>${esc(mText(m))}</b><span>${dateStr(m.at)} · بانتظار الإنترنت</span></div>${un(m.client_id)}</div>`).join('')}${rows.length || sales.length ? rows.map(m => moveRow({ ...m, items: { name: m.item_name, unit: m.unit }, actor_name: '' }, false, m.undo ? un(m.id) : '')).join('') : '<div class="empty">ماكو حركات بعد</div>'}</div>${list.length ? '<p class="small muted" style="margin:10px 0 0">إذا سجلت غلط، تگدر تلغيه خلال 10 دقايق. وبعدها بلّغ المدير.</p>' : ''}`);
-    $$('#rl [data-un]').forEach(b => b.onclick = () => { const m = rows.find(x => x.id === b.dataset.un) || sales.find(x => x.client_id === b.dataset.un); undo(b.dataset.un, m.item_name ? `${TYPE[m.type].t} ${fmt(Math.abs(m.qty))} ${m.unit} ${m.item_name}` : mText(m), { then: staffRecent, no: staffRecent }); });
+    $$('#rl [data-un]').forEach(b => b.onclick = () => { const m = rows.find(x => x.id === b.dataset.un) || sales.find(x => x.client_id === b.dataset.un); undo(b.dataset.un, m.item_name ? `${moveName(m)} ${fmt(Math.abs(m.qty))} ${m.unit} ${m.item_name}` : mText(m), { then: staffRecent, no: staffRecent }); });
   } catch (e) { $('#rl') && ($('#rl').innerHTML = `<div class="err">${esc(e.message)}</div>`); }
 }
 // كل حركة محفوظة تنرسل بجلسة الموظف اللي سجّلها فقط
@@ -1622,15 +1663,22 @@ function queueBar() {
     + (others.length ? bar(`حركات محفوظة لـ ${esc(others.join('، '))} — تنرسل لما يدخل بحسابه`) : '');
 }
 function refreshStaffStock() {
-  S.sItems = labels(store.get('mk-staff-items', []), MKS.staffInfo()?.stores);
-  S.queue.forEach(m => { const it = S.sItems.find(i => i.id === m.item_id); if (it) it.stock = +it.stock + (m.type === 'in' ? m.qty : -m.qty); });
+  S.sItems = labels(S.queue.reduce(moved, store.get('mk-staff-items', [])), MKS.staffInfo()?.stores);
+}
+// الأرصدة بعد الحركة. النقل ينقص من مخزن ويزيد نفس المادة بالمخزن الثاني
+function moved(list, m) {
+  const it = list.find(i => i.id === m.item_id); if (!it) return list;
+  const add = (i, n) => ({ ...i, stock: Math.round((+i.stock + n) * 1e6) / 1e6 });
+  return list.map(i => i === it ? add(i, m.type === 'in' ? m.qty : -m.qty) : m.type === 'shift' && (i.store || 1) === m.to && nameKey(i) === nameKey(it) && i.unit === it.unit ? add(i, m.qty) : i);
 }
 // حركة وصلت للسيرفر: نعدل الرصيد المحفوظ مثله
 let stockRev = 0;
 function bumpStock(m) {
   stockRev++;
-  store.set('mk-staff-items', store.get('mk-staff-items', []).map(i => i.id === m.item_id ? { ...i, stock: +i.stock + (m.type === 'in' ? m.qty : -m.qty) } : i));
+  store.set('mk-staff-items', moved(store.get('mk-staff-items', []), m));
 }
+// الأرصدة من السيرفر: بعد البيع لأن الموبايل ما يعرف مكوناته، وبعد النقل لأن المادة ممكن انضافت جديدة للمخزن الثاني
+const resync = () => setTimeout(() => S.staff && syncStaffItems().then(() => { refreshStaffStock(); redrawStaff(); }).catch(() => {}));
 // نرسل المحفوظ أول وبعدها نجيب الأرصدة. إذا وصلت حركة بنص الطلب، الجواب قديم ونعيده
 async function syncStaffItems() {
   for (let n = 1; ; n++) {
@@ -1650,7 +1698,7 @@ async function sendQueue() {
     try {
       const x = await sendMove(token, m, late);
       done++; if (x?.request || m.type === 'ask' || m.type === 'count') asked = true; else bumpStock(m);
-      sold ||= m.type === 'sale';
+      sold ||= m.type === 'sale' || m.type === 'shift';
     } catch (e) {
       if (e.network || e.server) { m.maybe = true; store.set('mk-queue', S.queue); } // تبقى بالانتظار ونحاول بعدين
       if (e.network) break;
@@ -1663,8 +1711,7 @@ async function sendQueue() {
   }
   if (done && !myQueue().length) toast('انرسلت كل الحركات المحفوظة ✓', 'ok');
   if (asked) RQ.refresh().then(RQ.redraw).catch(() => {});
-  // الموبايل ما يعرف مكونات البيع، فالأرصدة لازم تجي من السيرفر
-  if (sold) setTimeout(() => S.staff && syncStaffItems().then(() => { refreshStaffStock(); redrawStaff(); }).catch(() => {}));
+  if (sold) resync();
   // الحركة المرفوضة ترجع كميتها للشاشة
   if (bad && S.staff) { refreshStaffStock(); redrawStaff(); }
 }
@@ -1674,7 +1721,7 @@ setInterval(flushQueue, 30000);
 
 /* ================= الموردين والفواتير والطلب والصلاحيات (purchases.js) ================= */
 window.MKPurchases({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, copy, failBox, canWrite, itemCost, loadItems, loadSups, itemForm,
-  isoDay, dayText, daysTo, dateStr, batchRow, bindBatchRows, scanBarcode, findByCode, saveFile, fileName, printDoc, docTable, stockState, priceDiff });
+  isoDay, dayText, daysTo, dateStr, batchRow, bindBatchRows, scanBarcode, findByCode, saveFile, fileName, printDoc, docTable, stockState, isLow, priceDiff });
 
 /* ================= الوصفات وكلفة الأكل (recipes.js) ================= */
 window.MKRecipes({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS });
@@ -1696,7 +1743,7 @@ const CN = window.MKCounts({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid
 window.MKProfit({ $, $$, S, API, routes, I, esc, money, uuid, rid, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, saveFile, fileName, isoDay, dayText });
 
 /* ================= الفروع (branches.js) وصور المواد (photos.js) والدفع (pay.js) والشرح (guide.js) وحذف الحساب (account.js) ================= */
-window.MKBranches({ featureOn, switchRest, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr, isoDay, dayText, saveFile, fileName });
+window.MKBranches({ featureOn, switchRest, STORES, storeName, inStore, nameKey, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr, isoDay, dayText, saveFile, fileName });
 const PH = window.MKPhotos({ $, $$, S, API, esc, rid, sheet, closeSheet, confirmBox, busy, toast });
 window.MKPay({ $, $$, S, API, routes, I, esc, money, store, rid, shell, confirmBox, busy, toast, failBox, copy, saveFile, qrSvg, qrPng, WHATSAPP, dayText, isoDay, dateStr, daysLeft, daysText });
 const G = window.MKGuide({ on, pageOff, RQ, $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, SUMMARY_HOURS });
@@ -1719,6 +1766,7 @@ async function boot() {
   if (qRef) { LP.keep(qRef); history.replaceState(null, '', location.pathname + location.hash); }
   const qCode = new URLSearchParams(location.search).get('r');
   if (qCode) { store.set('mk-code', qCode.toUpperCase()); history.replaceState(null, '', location.pathname + '#/staff-login'); }
+  if (/^#\/demo$/.test(location.hash)) return startDemo();
   if (S.staff) { S.mode = 'staff'; return render(); }
   let started = false;
   // روابط الإيميل ترجع للموقع ونتيجتها بعد علامة #
