@@ -108,6 +108,7 @@ const I = {
   share: svg('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 11H5v10h14V11h-2"/>'),
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.7v.1"/>'),
   check: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
+  x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   dots: svg('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
   dotsV: svg('<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>'),
   lines: svg('<path d="M4 7h16M4 12h16M9 17h11"/>'),

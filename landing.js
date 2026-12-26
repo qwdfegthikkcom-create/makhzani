@@ -1,10 +1,11 @@
-/* مخزني — صفحة التعريف: يشوفها اللي يفتح الموقع أول مرة. الصور مرسومة هنا بأرقام مثال، وصورة مشاركة الرابط بمجلد landing */
+/* مخزني — صفحة التعريف: يشوفها كل من يفتح رابط الموقع من المتصفح. الصور مرسومة هنا بأرقام مثال، وصورة مشاركة الرابط بمجلد landing */
 window.MKLanding = function (ctx) {
   'use strict';
   const { $, API, I, esc, money, store, waLink, WHATSAPP, daysText } = ctx;
   const REF = 'mk-ref'; // كود المطعم اللي دعاه، يبقى محفوظ لحد ما يسجل
   const ref = () => store.get(REF, '');
   const ask = 'هلا، أريد أعرف أكثر عن مخزني';
+  const known = () => !!(store.get('mk-email') || store.get('mk-code')); // دخل من هذا الجهاز قبل
 
   // الصور مرسومة هنا مو لقطات شاشة: كل صورة تگول شي واحد، وبخط كبير ينقرا من الموبايل
   const pic = (cls, alt, html) => `<div class="${cls}" role="img" aria-label="${alt}"><div aria-hidden="true">${html}</div></div>`;
@@ -15,7 +16,9 @@ window.MKLanding = function (ctx) {
     ['وإنت تعرف ربحك الصافي', 'البيع، ناقص كلفة الأكل، ناقص المصاريف. رقم واحد واضح لكل شهر.', 'شاشة الربح الصافي: البيع ناقص كلفة الأكل والمصاريف',
       `<span class="t">ربحك هذا الشهر</span><b class="p num">${money(1250000)}</b>${[['البيع', 9000000], ['كلفة الأكل', -4500000], ['الإيجار والرواتب', -3250000]].map(([k, v]) => `<div class="r"><span>${k}</span><b class="num">${money(v)}</b></div>`).join('')}`],
   ];
-  const MORE = ['تنبيه قبل ما تخلص المادة', 'كلفة وربح كل أكلة', 'ديون الموردين والفواتير', 'قائمة طلب تندز بالواتساب', 'تواريخ الصلاحية', 'جرد يكشف الناقص وقيمته', 'أكثر من فرع بحساب واحد', 'تقارير Excel وطباعة'];
+  const IDEA = [['بدون مخزني', 'x', ['ما تدري منو أخذ المادة وشكد', 'المادة تخلص وقت الزحمة', 'الناقص تكتشفه متأخر']],
+    ['ويه مخزني', 'check', ['كل سحب مكتوب باسم الموظف ووقته', 'يوصلك تنبيه قبل ما تخلص', 'الجرد يكشفلك الناقص وقيمته']]];
+  const MORE = ['تنبيه قبل ما تخلص المادة', 'كلفة وربح كل أكلة', 'المبيعات والمصاريف', 'ديون الموردين والفواتير', 'قائمة طلب تندز بالواتساب', 'المطبخ يطلب وإنت توافق', 'تواريخ الصلاحية', 'هدر الأكل', 'أكثر من فرع بحساب واحد', 'تقارير Excel وطباعة', 'السحب ينحفظ حتى بدون نت', 'مراسلة الدعم من التطبيق'];
   const STEPS = [['سجّل مطعمك', 'اسم المطعم ورقمك وإيميلك. دقيقة وحدة.'], ['ضيف موادك', 'اختار من القائمة الجاهزة، أو جيبها من ملف Excel.'], ['انطي الموظف رمزه', 'يفتح الرابط من موبايله ويبدي يسجل.']];
   const FAQ = [
     ['أحتاج جهاز خاص؟', 'لا. يشتغل على أي موبايل أو حاسبة، آيفون أو أندرويد، وتگدر تضيفه أيقونة على الشاشة.'],
@@ -27,15 +30,16 @@ window.MKLanding = function (ctx) {
   function page() {
     const cta = (cls = '') => `<a class="btn ${cls}" data-cta href="#/signup">جرّبه 5 أيام مجاناً</a>`;
     $('#app').innerHTML = `<div class="land">
-      <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div><a class="btn ghost sm" href="#/enter">دخول</a></header>
+      <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div><a class="btn ${known() ? '' : 'ghost '}sm" href="#/enter">دخول</a></header>
       <section class="land-hero"><div>
         <div id="l-inv"></div>
         <h1>كل شي يطلع من مخزنك، يوصلك</h1>
         <p>مخزني يسجل كل سحب واستلام بمطعمك أو الكافيه، وينبهك بموبايلك أول ما تطلع مادة أو تقرب تخلص.</p>
         ${cta()}<small id="l-note">ما تحتاج بطاقة ولا جهاز خاص</small></div>
         ${pic('land-pic', 'موبايل المدير وصله إشعار: علي سحب 4 كيلو لحم غنم', `<b class="num">9:14</b>${NOTIF}`)}</section>
+      <section class="land-box"><h2>شنو فكرة مخزني؟</h2><div class="land-idea">${IDEA.map(([h, ic, li]) => `<div class="${ic}"><b>${h}</b><ul>${li.map(t => `<li>${I[ic]}<span>${t}</span></li>`).join('')}</ul></div>`).join('')}</div></section>
       ${PARTS.map(([h, p, alt, html]) => `<section class="land-part"><div><h2>${h}</h2><p>${p}</p></div>${pic('land-card', alt, html)}</section>`).join('')}
-      <section class="land-box"><h2>وبيه هم</h2><ul class="land-more">${MORE.map(x => `<li>${x}</li>`).join('')}</ul></section>
+      <section class="land-box"><h2>كل شي بيه</h2><ul class="land-more">${MORE.map(x => `<li>${x}</li>`).join('')}</ul></section>
       <section class="land-box"><h2>شلون تبدي</h2><ol class="land-steps">${STEPS.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('')}</ol></section>
       <section class="land-box" id="l-price" hidden></section>
       <section class="land-box"><h2>أسئلة تتكرر</h2><div class="list">${FAQ.map(([q, a]) => `<details class="fold"><summary><b>${q}</b></summary><p>${a}</p></details>`).join('')}</div></section>
@@ -79,5 +83,5 @@ window.MKLanding = function (ctx) {
     if (!ref()) return field();
     API.landingInfo(ref()).then(d => { if (!el.isConnected) return; if (d.invite) show(d.invite); else { store.del(REF); field(); } }, () => {});
   }
-  return { page, inviteField, ref, done: () => store.del(REF), keep: code => store.set(REF, code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) };
+  return { page, known, inviteField, ref, done: () => store.del(REF), keep: code => store.set(REF, code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) };
 };

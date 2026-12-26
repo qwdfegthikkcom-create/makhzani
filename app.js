@@ -139,8 +139,9 @@ function render() {
   if (name === 'q' && args[0]) {
     if (S.staff) return go('#/s/item/' + args[0]);
     if (S.mode === 'owner') return go('#/move/out/' + args[0]);
-    store.set('mk-pending-item', args[0]); return go('#/');
+    store.set('mk-pending-item', args[0]); return go('#/enter');
   }
+  if (name === 'about') return LP.page();
   if (name === 'staff-login' && S.mode !== 'staff') return staffLogin(args[0]);
   if (S.mode === 'staff') {
     if (name !== 's') return go('#/s');
@@ -169,9 +170,8 @@ function render() {
   if (name === 'login') return ownerAuth('login');
   if (name === 'signup') return ownerAuth('signup');
   if (name === 'staff-login') return staffLogin(args[0]);
-  if (name === 'about') return LP.page();
-  // أول زيارة من المتصفح: صفحة التعريف. اللي دخل من قبل أو فتح التطبيق من أيقونته: صفحة الدخول مباشرة
-  if (name !== 'enter' && !standalone() && !store.get('mk-email') && !store.get('mk-code')) return LP.page();
+  // رابط الموقع من المتصفح: صفحة التعريف للكل، وزر الدخول فوگ. اللي فتح التطبيق من أيقونته، أو داخل من قبل وفتح رابط صفحة: الدخول مباشرة
+  if (name !== 'enter' && !standalone() && (!name || !LP.known())) return LP.page();
   return welcome();
 }
 
@@ -265,7 +265,7 @@ function ownerAuth(mode) {
   const sign = mode === 'signup';
   const inv = store.get('mk-invite', null);
   $('#app').innerHTML = `<div class="auth">
-    <a href="#/" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
+    <a href="#/enter" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
     <h1>${inv ? (sign ? 'انضم كمدير' : 'دخول المدير') : sign ? 'سجّل مطعمك' : 'دخول المدير'}</h1>
     <p class="lead" id="a-lead">${inv ? 'عندك دعوة تصير مدير بمطعم. ' + (sign ? 'سوّ حساب بإيميلك.' : 'ادخل بحسابك حتى تقبلها.') : sign ? '5 أيام تجربة مجانية، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
     <form class="stack" id="f" novalidate>
@@ -503,7 +503,7 @@ let leaving = false;
 const ownerLogout = e => busy(e.currentTarget, async () => {
   leaving = true;
   try { if (S.rest) await push.off(); await API.signOut(); } finally { leaving = false; }
-  forget(); go('#/');
+  forget(); go('#/enter');
 });
 // يمسح كل بيانات المدير من الجهاز
 function forget() {
@@ -1313,7 +1313,7 @@ async function staffLogin(codeArg) {
   let code = (codeArg || new URLSearchParams(location.search).get('r') || store.get('mk-code', '') || '').toUpperCase();
   const drawCode = (err = '') => {
     $('#app').innerHTML = `<div class="auth">
-      <a href="#/" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
+      <a href="#/enter" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
       <h1>دخول موظف</h1><p class="lead">اكتب كود المطعم (تلگاه عند المدير)</p>
       <form class="stack" id="cf"><input class="input code-big center" id="code" maxlength="6" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="------" style="min-height:70px">
       ${err ? `<div class="err">${esc(err)}</div>` : ''}<button class="btn block" id="c-go">التالي</button></form></div>`;

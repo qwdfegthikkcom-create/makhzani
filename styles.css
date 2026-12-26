@@ -388,6 +388,12 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .land-card .p{font-size:32px;line-height:1.2;text-align:center;color:var(--ok);margin-bottom:6px}
 .land-card .r{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:12px;font-size:16px}
 .land-box{display:grid;gap:14px}
+.land-idea{display:grid;gap:12px}
+.land-idea>div{border-radius:22px;padding:18px;background:var(--bad-bg)} .land-idea>.check{background:var(--ok-bg)}
+.land-idea>div>b{font-size:18px}
+.land-idea ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.land-idea li{display:flex;gap:10px;align-items:flex-start;font-size:16px;line-height:1.5}
+.land-idea svg{width:20px;height:20px;flex:none;margin-top:2px;color:var(--bad)} .land-idea .check svg{color:var(--ok)}
 .land-more{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .land-more li{border-top:1px solid var(--line);padding:12px 0;font-weight:600;font-size:15px}
 .land-steps{list-style:none;margin:0;padding:0;display:grid;gap:16px;counter-reset:l}
@@ -408,8 +414,9 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
   .land-hero{grid-template-columns:1.15fr .85fr;padding:48px 48px 0}
   .land-hero>div:first-child{padding-bottom:48px} .land-pic{align-self:end}
   .land-more{grid-template-columns:repeat(4,1fr)}
+  .land-idea{grid-template-columns:1fr 1fr;gap:20px} .land-idea>div{padding:24px 28px}
   .land-part{grid-template-columns:1fr 1fr;gap:56px}
-  .land-part:nth-of-type(odd)>div:first-child{order:2}
+  .land-part:nth-of-type(even)>div:first-child{order:2}
   .land-steps{grid-template-columns:repeat(3,1fr)}
   .land-end{justify-items:start;padding:36px 40px} .land-end .btn{width:auto}
 }
