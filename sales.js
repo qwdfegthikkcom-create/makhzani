@@ -157,7 +157,7 @@
               const off = skipped(it), done = !off && counted(it), left = it.stock - q, few = !done && left < -0.0005, u = esc(it.unit), n = x => `<span class="num">${fmt(x)}</span>`;
               const take = `تنقص ${n(q)} ${u}${it.pack_qty && q % 1 ? ` (${n(q * it.pack_qty)} ${esc(it.pack_unit)})` : ''}`;
               const twice = !off && !done && it.sale_deduct === null && !(it.id in d.skip) && hand[it.id] > 0;
-              return `<label class="row switch"><div class="main"><b>${esc(it.name)}</b>
+              return `<label class="row switch"><div class="main"><b>${esc(it.label)}</b>
                 <span class="${!off && few ? 'bad-t' : ''}">${off ? 'ما تنقص ويه البيع' : done ? 'انعدّت بالجرد بعد هذا اليوم، فما تنقص مرة ثانية' : few ? `${take}، والموجود ${n(Math.max(it.stock, 0))} بس` : `${take}، ويبقى ${n(left)}`}</span>
                 ${twice ? twiceNote(it, hand[it.id]) : ''}</div>
                 <input type="checkbox" data-k="${it.id}" ${off ? '' : 'checked'} aria-label="${esc(it.name)} تنقص ويه البيع"></label>`;
@@ -209,7 +209,7 @@
         const draw = () => {
           $('#main').innerHTML = !list.length ? '<div class="stack"><div class="card empty">اكتب أكلاتك ومكوناتها أول، وبعدها حدد شنو ينقص ويه البيع.</div><a class="btn block" href="#/recipe/new">+ أكلة جديدة</a></div>'
             : `<div class="stack"><div class="note">كل ما ينسجل بيع، منك أو من الموظف، تنقص هاي المواد من المخزن. المادة اللي يسحبها الموظف بالتطبيق للمطبخ <b>طفّيها</b>، حتى ما تنقص مرتين.</div>
-              <div class="list">${list.map(it => { const on = it.sale_deduct !== false; return `<label class="row switch"><div class="main"><b>${esc(it.name)}</b><span>${on ? 'تنقص ويه البيع' : 'تنقص بس لما تنسحب بالإيد'}</span>${it.sale_deduct === null && hand[it.id] > 0 ? twiceNote(it, hand[it.id]) : ''}</div>
+              <div class="list">${list.map(it => { const on = it.sale_deduct !== false; return `<label class="row switch"><div class="main"><b>${esc(it.label)}</b><span>${on ? 'تنقص ويه البيع' : 'تنقص بس لما تنسحب بالإيد'}</span>${it.sale_deduct === null && hand[it.id] > 0 ? twiceNote(it, hand[it.id]) : ''}</div>
                 <input type="checkbox" data-k="${it.id}" ${on ? 'checked' : ''} ${canWrite() ? '' : 'disabled'} aria-label="${esc(it.name)} تنقص ويه البيع"></label>`; }).join('')}</div>
               <p class="small muted" style="margin:0">ينحفظ لحاله، ويمشي على البيع الجديد بس.</p></div>`;
           $$('[data-k]').forEach(c => c.onchange = async () => {

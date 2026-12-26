@@ -12,11 +12,11 @@
   // شرح كل صفحة: العنوان، وبعدها خطوات قصيرة. الصفحات الفرعية تاخذ شرح الصفحة الأم.
   // [ميزة، خطوة]: تطلع بس إذا الميزة شغالة
   const HELP = {
-    home: ['الرئيسية', 'هنا تشوف مخزنك بنظرة وحدة.', 'من الأزرار: <b>استلام</b> للبضاعة الداخلة، و<b>سحب</b> للطالعة، و<b>جرد</b> حتى تعد الموجود.', ['order', 'المواد اللي قربت تخلص تطلعلك جوه، وتگدر تسوي منها قائمة طلب.']],
-    items: ['المواد', 'كل مواد مخزنك وشكد باقي من كل وحدة.', 'زر <b>+</b> يضيف مادة. اضغط على أي مادة حتى تشوف حركاتها أو تعدلها.', 'اطبع ملصقات QR والصقها على الرفوف، فالموظف يصورها بدل ما يدوّر بالقائمة.'],
+    home: ['الرئيسية', 'اضغط <b>دخول إلى المخزن</b>، وتطلعلك مخازنك الثلاثة.', 'من الأزرار: <b>استلام</b> للبضاعة الداخلة، و<b>سحب</b> للطالعة، و<b>جرد</b> حتى تعد الموجود.', 'الشي اللي يحتاجك يطلع هنا: مواد قربت تخلص، أو موعد جرد، أو طلب من موظف.'],
+    items: ['المخازن', 'عندك 3 مخازن. افتح واحد وضيف مواده بنفسك من زر <b>+</b>.', 'تگدر تغير أسماء المخازن، مثلاً: الثلاجة، المواد الجافة، المشروبات.', 'اضغط على أي مادة حتى تشوف حركاتها أو تعدلها أو تنقلها لمخزن ثاني.', 'اطبع ملصقات QR والصقها على الرفوف، فالموظف يصورها بدل ما يدوّر بالقائمة.'],
     item: ['صفحة المادة', 'تشوف الباقي من المادة، ومنو سحب منها ومتى.', ['forecast', '<b>يكفيك تقريباً</b>: نحسبها من سحبك بآخر أسبوعين، وتطلع بعد 3 أيام شغل.'], '<b>تعديل المادة</b> يغير السعر والحد الأدنى. من ينزل الباقي تحت الحد الأدنى يوصلك تنبيه.', 'حركة مسجلة غلط؟ اضغط عليها جوه وألغيها.'],
     open: ['الموجود عندك هسه', 'اكتب شكد عندك من كل مادة اليوم. هاي بداية الحساب.', 'المادة اللي ما عندك منها، اتركها فارغة.', '<b>السعر</b> إنت تحدده: شكد تشتري الوحدة. منه تنحسب قيمة مخزنك وكلفة أكلاتك.', 'تسويها مرة وحدة بس. بعدها الاستلام والسحب يغيرون الرقم لحالهم.'],
-    import: ['استيراد من Excel', 'إذا عندك مواد هواي بملف، ضيفها كلها مرة وحدة.', 'نزّل النموذج، اكتب موادك، وبعدها اختار الملف. تراجعها قبل ما تنضاف.'],
+    import: ['استيراد من Excel', 'إذا عندك مواد هواي بملف، ضيفها كلها مرة وحدة.', 'نزّل النموذج، اكتب موادك، وبعدها اختار المخزن والملف. تراجعها قبل ما تنضاف.'],
     move: ['تسجيل حركة', '<b>استلام</b>: بضاعة دخلت. <b>سحب</b>: مادة طلعت للمطبخ. <b>تالف</b>: مادة خربت.', ['spoil', 'أكلة جاهزة خربت؟ من <b>تالف</b> اضغط <b>سجّل الأكلة</b>، وتنقص مكوناتها لحالها.'], 'اختار المادة، اكتب الكمية، واضغط حفظ.', 'غلطت؟ من <b>السجل</b> اضغط على الحركة وألغيها.'],
     log: ['السجل', 'كل حركة بالمخزن: منو سواها، وشكد، وبيا وقت.', 'اضغط على أي حركة حتى تشوف تفاصيلها أو تلغيها.'],
     alerts: ['التنبيهات', 'كل سحب كبير، أو خارج الدوام، أو مادة قربت تخلص، يطلع هنا.', 'التنبيهات هواي؟ من <b>الإعدادات</b> طفّي "نبهني على كل سحب"، ويبقى المهم بس.'],
@@ -28,14 +28,14 @@
     requests: ['طلبات المطبخ', 'الموظف يجمع المواد اللي يحتاجها ويدزلك طلب. يوصلك تنبيه، وتوافق أو ترفض.', 'تگدر تنقص الكمية قبل ما توافق. المخزن ما ينقص إلا بعد موافقتك.', 'تشغلها لكل موظف وحده: افتح <b>الموظفين</b>، اضغط على اسمه، وشغّل <b>يطلب موافقة قبل ما يسحب</b>.'],
     recipes: ['الوصفات وكلفة الأكل', 'اكتب مكونات كل أكلة وكمياتها، ويطلعلك شكد تكلفك وشكد تربح.', 'مو ضرورية بالبداية. سويها بعد ما يتعود فريقك على السحب.'],
     profit: ['الربح الصافي', 'البيع ناقص كلفة الأكل وناقص مصاريفك: الإيجار والرواتب والغاز.', 'ضيف مصاريفك مرة وحدة بالشهر.'],
-    count: ['الجرد وكشف النقص', 'عدّ الموجود فعلاً واكتبه. مو لازم كل المواد مرة وحدة.', 'النظام يقارنه بالمفروض يبقى، ويطلعلك الناقص وقيمته.', 'سويه مرة بالأسبوع للمواد الغالية.', 'تريد الموظف يعد بدالك؟ افتح <b>الموظفين</b>، اضغط على اسمه، وشغّل <b>يجرد المخزن</b>. يعد من موبايله، وإنت تراجع وتوافق.'],
+    count: ['الجرد وكشف النقص', 'اختار كل شكد تجرد: <b>أسبوعي</b>، <b>نصف شهري</b>، أو <b>شهري</b>. من يجي الموعد يوصلك تنبيه.', 'اختار المخزن، عدّ الموجود فعلاً واكتبه. مو لازم كل المواد مرة وحدة.', 'النظام يقارنه بالمفروض يبقى، ويطلعلك الناقص وقيمته.', 'تريد الموظف يعد بدالك؟ افتح <b>الموظفين</b>، اضغط على اسمه، وشغّل <b>يجرد المخزن</b>. يعد من موبايله، وإنت تراجع وتوافق.'],
     branches: ['كل الفروع', 'بيع وربح وتالف كل فرع، بصفحة وحدة. اختار اليوم أو الشهر.', 'اضغط <b>افتح هذا الفرع</b> حتى تدخل عليه وتشوف تفاصيله.'],
     transfer: ['النقل بين الفروع', 'اختار الفرع والمواد. تنقص من هذا الفرع وتنضاف للثاني سوية.'],
     reports: ['التقارير', 'اختار الفترة، وشوف شكد صرفت وشكد تلف ومنو أكثر واحد سحب.', 'تگدر تنزلها Excel أو تطبعها.'],
     team: ['الموظفين والمدراء', 'زر <b>+</b> يضيف موظف. اختارله رمز سري من 4 أرقام أو أكثر.', 'دزله رابط الدخول، أو علّق الـQR بالمطبخ. يفتحه ويكتب رمزه بس. وإذا دخل بدون الرابط، يكتب <b>كود المطعم</b> ورمزه. تريد تشوف صفحته؟ اضغط <b>افتح صفحة الموظف هنا</b>.', ['requests', 'تريد توافق على كل سحب؟ اضغط على اسم الموظف، وشغّل <b>يطلب موافقة قبل ما يسحب</b>.'], ['count', 'وتريده يجرد المخزن من موبايله؟ شغّل <b>يجرد المخزن</b>.'], 'المدير غير الموظف: يدخل بإيميله ويشوف كلشي.'],
     settings: ['الإعدادات', 'اكتب وقت دوامك صح، لأن أي سحب خارجه يوصلك كتنبيه خطر.', 'من هنا تختار شنو يوصلك من تنبيهات، ووقت ملخص اليوم.'],
     chat: ['راسل الإدارة', 'اكتب سؤالك أو مشكلتك، وتوصلنا مباشرة.', 'جوابنا يطلع هنا، ويوصلك تنبيه. شغّل إشعارات الموبايل حتى ما يفوتك.', 'كل مدراء مطعمك يشوفون هاي المحادثة. الموظفين ما يشوفوها.'],
-    pay: ['الاشتراك والدفع', 'اختار شهري أو سنوي، حوّل المبلغ، وبعدها اضغط <b>دز للتأكيد</b>.', 'من نتأكد من التحويل يتفعل حسابك، ويوصلك تنبيه.', 'جوه بالصفحة رابط <b>ادعُ مطعم ثاني</b>: إذا اشترك، تاخذون إنت وهو أيام زيادة.'],
+    pay: ['الاشتراك والدفع', 'حوّل مبلغ الشهر، وبعدها اضغط <b>دز للتأكيد</b>.', 'من نتأكد من التحويل يتفعل حسابك، ويوصلك تنبيه.', 'جوه بالصفحة رابط <b>ادعُ مطعم ثاني</b>: إذا اشترك، تاخذون إنت وهو أيام زيادة.'],
   };
   const PARENT = { labels: 'items', invoice: 'suppliers', supplier: 'suppliers', recipe: 'recipes', sale: 'sales', deduct: 'sales', counted: 'count' };
   const FAQ = [
@@ -59,7 +59,7 @@
 
   /* ---------- الواجهة ---------- */
   window.MKGuide = function (ctx) {
-    const { on, pageOff, RQ, $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, TEMPLATES, SUMMARY_HOURS } = ctx;
+    const { on, pageOff, RQ, $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, SUMMARY_HOURS } = ctx;
     // حالة البداية محفوظة لكل مطعم: done خلصها، skip الخطوات اللي تخطاها، party رسالة "خلصت" بعدها تطلع
     const all = () => store.get('mk-start', {}), mine = () => all()[rid()] || {}, keep = patch => store.set('mk-start', { ...all(), [rid()]: { ...mine(), ...patch } });
 
@@ -92,7 +92,7 @@
       return r;
     }
     const STEP = {
-      items: ['ضيف مواد مخزنك', 'اختار قائمة جاهزة وعدّلها، أو ضيفها بإيدك.', () => `<div class="row2"><button class="btn" data-tpl="مطعم">قائمة مطعم</button><button class="btn" data-tpl="كافيه">قائمة كافيه</button></div><div class="row2"><a class="btn ghost" href="#/items">أضيفها بإيدي</a><a class="btn ghost" href="#/import">من ملف Excel</a></div>`],
+      items: ['ضيف مواد مخزنك', 'افتح مخزن من الثلاثة، واكتب موادك وأسعارها.', () => '<a class="btn block" href="#/items">افتح المخازن</a><a class="btn ghost block" href="#/import">عندي ملف Excel</a>'],
       open: ['اكتب الموجود عندك هسه', 'شكد عندك اليوم من كل مادة، وشكد سعرها؟ تسويها مرة وحدة.', () => '<a class="btn block" href="#/open">اكتب الكميات</a>'],
       team: ['ضيف موظفينك', 'كل موظف يدخل برمزه من موبايله، وكل سحب يطلع باسمه.', () => '<a class="btn block" href="#/team">ضيف موظف</a><button type="button" class="link" data-skip="team">أشتغل وحدي، بعدين</button>'],
       push: ['خلي التنبيه يوصل موبايلك', 'حتى تعرف بكل سحب وإنت مو بالمطعم.', () => push.banner().replace('margin-bottom:12px', '') + '<button type="button" class="link" data-skip="push">بعدين</button>'],
@@ -106,11 +106,6 @@
     // رسالة ليوم واحد بعد ما يخلص البداية
     const party = () => Date.now() - (mine().party || 0) < 864e5 ? `<div class="note ok banner" style="margin-bottom:12px"><span><b>🎉 مخزنك صار يشتغل</b><br>شوف شنو تسوي كل يوم.</span><a class="btn sm" href="#/help">وريني</a></div>` : '';
     function bind(redraw) {
-      $$('[data-tpl]').forEach(b => b.onclick = () => busy(b, async () => {
-        const list = TEMPLATES[b.dataset.tpl].map(([name, category, unit, min_qty, is_critical]) => ({ name, category, unit, min_qty, is_critical: !!is_critical }));
-        await API.addItems(rid(), list); toast(`انضافت ${list.length} مادة. هسه اكتب شكد عندك منها وشكد سعرها`, 'ok');
-        S.itemsAt = 0; go('#/open');
-      }));
       $$('[data-skip]').forEach(b => b.onclick = () => { keep({ skip: [...(mine().skip || []), b.dataset.skip] }); redraw(); });
       $('#path-x') && ($('#path-x').onclick = () => { keep({ done: true }); redraw(); });
     }
@@ -124,9 +119,9 @@
         if (here() !== 'open') return;
         const items = S.items.filter(i => !i.archived && +i.stock === 0), groups = {}, key = 'mk-open-' + rid(), draft = store.get(key, {});
         items.forEach(i => (groups[i.category] = groups[i.category] || []).push(i));
-        if (!items.length) { $('#main').innerHTML = S.items.length ? '<div class="card empty">كل موادك إلها رصيد ✓<br>إذا الرقم غلط، صلّحه من الجرد.</div><a class="btn block" style="margin-top:12px" href="#/count">افتح الجرد</a>' : '<div class="card empty">ضيف مواد أول</div><a class="btn block" style="margin-top:12px" href="#/items">المواد</a>'; return; }
+        if (!items.length) { $('#main').innerHTML = S.items.length ? '<div class="card empty">كل موادك إلها رصيد ✓<br>إذا الرقم غلط، صلّحه من الجرد.</div><a class="btn block" style="margin-top:12px" href="#/count">افتح الجرد</a>' : '<div class="card empty">ضيف مواد أول</div><a class="btn block" style="margin-top:12px" href="#/items">المخازن</a>'; return; }
         $('#main').innerHTML = `<div class="note" style="margin-bottom:4px">اكتب شكد عندك من كل مادة، وسعر الوحدة اللي تشتري بيه. اللي ما عندك منها اتركها فارغة.<br><span class="small">السعر إنت تحدده، وتگدر تكتبه أو تغيره بعدين من صفحة المادة.</span></div>
-          <form id="of" novalidate>${Object.entries(groups).map(([g, list]) => `<div class="section-h"><h2>${esc(g)}</h2></div><div class="list"><div class="count-row two small muted" aria-hidden="true"><span></span><span>الكمية</span><span>السعر</span></div>${list.map(i => `<div class="count-row two"><div><b>${esc(i.name)}</b><div class="small muted">${esc(i.unit)}</div></div>
+          <form id="of" novalidate>${Object.entries(groups).map(([g, list]) => `<div class="section-h"><h2>${esc(g)}</h2></div><div class="list"><div class="count-row two small muted" aria-hidden="true"><span></span><span>الكمية</span><span>السعر</span></div>${list.map(i => `<div class="count-row two"><div><b>${esc(i.label)}</b><div class="small muted">${esc(i.unit)}</div></div>
             <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-o="${i.id}" value="${esc(draft[i.id] ?? '')}" placeholder="0" aria-label="الموجود من ${esc(i.name)} بالـ${esc(i.unit)}">
             <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-pr="${i.id}" value="${esc(draft['pr-' + i.id] ?? (+i.cost_price || ''))}" placeholder="${i.cost_currency === 'USD' ? 'دولار' : 'دينار'}" aria-label="سعر ${esc(i.unit)} ${esc(i.name)} بال${i.cost_currency === 'USD' ? 'دولار' : 'دينار'}"></div>`).join('')}</div>`).join('')}
           <div class="save-bar"><button class="btn block" id="o-go">حفظ</button></div></form>`;
@@ -166,9 +161,9 @@
           ${line('#/move/waste', 'trash', 'خربت مادة؟', 'سجّلها تالف حتى ما تنحسب ناقصة' + (on('spoil') ? '. والأكلة الجاهزة هم' : ''))}
           ${line('#/alerts', 'bell', 'بآخر اليوم', `شوف التنبيهات${hour ? `. الملخص يوصلك الساعة ${hour}` : ''}`)}
         </div>
-        ${on('count') || on('order') ? `<div class="section-h" style="margin:4px 0 0"><h2>مرة بالأسبوع</h2></div>
+        ${on('count') || on('order') ? `<div class="section-h" style="margin:4px 0 0"><h2>كل فترة</h2></div>
         <div class="list">
-          ${line('#/count', 'count', 'جرد للمواد الغالية', 'يطلعلك الناقص وقيمته')}
+          ${line('#/count', 'count', 'جرد كل مخزن', 'أسبوعي أو نصف شهري أو شهري، ونذكّرك بموعده')}
           ${line('#/order', 'cart', 'قائمة الطلب', 'النواقص جاهزة تندز للمورد')}
         </div>` : ''}
         <div class="note">بأي صفحة، اضغط <b class="help-mini">؟</b> فوگ ويطلعلك شرحها.</div>

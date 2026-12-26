@@ -399,10 +399,6 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .land-steps li{counter-increment:l;display:grid;grid-template-columns:36px 1fr;column-gap:12px}
 .land-steps li::before{content:counter(l);grid-row:span 2;width:36px;height:36px;border-radius:12px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700}
 .land-steps span{color:var(--muted)}
-.land-price{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.land-price .card{display:grid;gap:2px}
-.land-price b{font-size:21px;justify-self:start;white-space:nowrap}
-.land-price span{color:var(--muted);font-size:14.5px}
 .land-box>p{margin:0}
 .land-end{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:28px;padding:24px 20px}
 .land-end p{margin:0 0 6px;color:var(--muted)}
@@ -422,3 +418,25 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 
 /* الرمز الثاني للوحة الإدارة */
 .rescue{font-size:clamp(20px,6.4vw,28px);font-weight:700;letter-spacing:1px;direction:ltr;text-align:center;padding:18px 8px;border:2px dashed var(--accent);border-radius:16px;background:var(--card);user-select:all;-webkit-user-select:all}
+
+/* الرئيسية: الشعار وزر الدخول إلى المخزن، والمخازن الثلاثة */
+.gate{display:grid;justify-items:center;gap:8px;padding:26px 18px 16px;text-align:center}
+.gate .logo-mark.big{width:88px;height:88px;border-radius:26px;font-size:48px}
+.gate h1{font-size:26px;margin-bottom:8px}
+.gate .btn{min-height:58px;font-size:19px} .gate .btn svg{width:26px;height:26px}
+.todo{display:grid;gap:12px;margin-top:12px} .todo:empty{display:none} .todo>*{margin:0!important}
+.store{display:flex;align-items:center;gap:14px;padding:16px;text-decoration:none;color:inherit}
+.store .main{flex:1;display:grid;gap:3px;justify-items:start} .store .main b{font-size:18px;overflow-wrap:anywhere} .store .main>span:not(.pill){color:var(--muted);font-size:14px}
+.store-ic{position:relative;width:54px;height:54px;border-radius:16px;background:var(--info-bg);display:grid;place-items:center;flex:none} .store-ic svg{width:28px;height:28px}
+.store-ic i{position:absolute;top:-6px;inset-inline-end:-6px;min-width:22px;height:22px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-style:normal;font-size:13px;font-weight:700;display:grid;place-items:center}
+.store .go{color:var(--muted);flex:none} .store .go svg{width:22px;height:22px;transform:scaleX(-1)}
+.more-rows{justify-content:center;font-weight:600;width:100%;background:none;border:0;cursor:pointer;color:inherit;min-height:52px}
+.extra .stack{padding:2px 14px 14px}
+.seg small{display:block;font-weight:400;font-size:12px;opacity:.85} .seg button{overflow-wrap:anywhere}
+.seg.depots button{font-size:14px;padding:6px 4px;line-height:1.25}
+/* السعر القديم بخط أحمر */
+.was{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--bad);text-decoration-thickness:3px}
+.plan.offer{cursor:default} .plan.offer .was{font-size:17px} .plan.offer b.num{font-size:28px}
+.card.offer{display:grid;justify-items:center;gap:4px;padding:20px;border:2px solid var(--accent)}
+.card.offer .was{font-size:21px} .card.offer>b{font-size:36px;line-height:1.15} .card.offer>span:not(.tag){color:var(--muted)}
+.card.offer .tag{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:3px 14px;font-weight:700;font-size:14px}

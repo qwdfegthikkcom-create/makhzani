@@ -55,8 +55,8 @@ const fileName = t => `${t} - ${S.rest.name} - ${isoDay()}.xlsx`.replace(/[\\/:*
 const TYPE_NAME = m => m.reversal_of ? 'تصحيح' : (TYPE[m.type] || TYPE.out).t;
 const moveSheetRows = list => [['التاريخ', 'المادة', 'النوع', 'الكمية', 'الوحدة', 'كلفة الوحدة (د.ع)', 'القيمة (د.ع)', 'السبب', 'ملاحظة', 'منو سجّلها', 'الحالة'],
   ...list.map(m => [new Date(m.created_at), m.items?.name, TYPE_NAME(m), +m.qty, m.items?.unit, +m.cost_iqd, Math.round(+m.qty * m.cost_iqd), m.reason, m.note, m.actor_name, m.reversed_by ? 'ملغية' : ''])];
-const stockRows = () => [['المادة', 'القسم', 'الموجود', 'الوحدة', 'الحد الأدنى', 'سعر الوحدة', 'العملة', 'القيمة (د.ع)', 'أقرب صلاحية'],
-  ...S.items.filter(i => !i.archived).map(i => [i.name, i.category, +i.stock, i.unit, +i.min_qty, +i.cost_price, i.cost_currency === 'USD' ? 'دولار' : 'دينار', Math.round(Math.max(+i.stock, 0) * itemCost(i)), window.MKExport.day(i.expiry_date)])];
+const stockRows = () => [['المادة', 'المخزن', 'القسم', 'الموجود', 'الوحدة', 'الحد الأدنى', 'سعر الوحدة', 'العملة', 'القيمة (د.ع)', 'أقرب صلاحية'],
+  ...S.items.filter(i => !i.archived).map(i => [i.name, storeName(i.store), i.category, +i.stock, i.unit, +i.min_qty, +i.cost_price, i.cost_currency === 'USD' ? 'دولار' : 'دينار', Math.round(Math.max(+i.stock, 0) * itemCost(i)), window.MKExport.day(i.expiry_date)])];
 // طباعة أو حفظ PDF من نافذة الطباعة
 function printDoc(title, html) {
   let area = $('#print-area'); if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
@@ -72,22 +72,6 @@ const REASONS = {
   in: ['فاتورة مورد', 'شراء من السوق', 'تحويل من فرع'],
 };
 const UNITS = ['كيلو', 'غرام', 'لتر', 'قطعة', 'كارتون', 'علبة', 'كيس', 'باكيت', 'قنينة', 'صندوق', 'طبقة'];
-// قوائم جاهزة: الاسم، القسم، الوحدة، الحد الأدنى، مهمة. بدون سعر، لأن المدير هو اللي يحدد سعره
-const TEMPLATES = {
-  'مطعم': [
-    ['لحم غنم', 'لحوم', 'كيلو', 5, true], ['لحم بقر', 'لحوم', 'كيلو', 5, true], ['دجاج', 'لحوم', 'كيلو', 10, true],
-    ['رز', 'مواد جافة', 'كيلو', 20], ['زيت', 'مواد جافة', 'لتر', 10], ['طحين', 'مواد جافة', 'كيلو', 10],
-    ['طماطة', 'خضار', 'كيلو', 5], ['بصل', 'خضار', 'كيلو', 5], ['خيار', 'خضار', 'كيلو', 3],
-    ['خبز صمون', 'مخبوزات', 'قطعة', 50], ['ملح', 'بهارات', 'كيلو', 2], ['غاز', 'تشغيل', 'قنينة', 2],
-  ],
-  'كافيه': [
-    ['حليب', 'ألبان', 'لتر', 10, true], ['بن إسبريسو', 'قهوة', 'كيلو', 2, true], ['شاي', 'مشروبات', 'كيلو', 2],
-    ['سكر', 'مواد جافة', 'كيلو', 10], ['شراب نكهات', 'مشروبات', 'قنينة', 3], ['شوكولاتة', 'مشروبات', 'كيلو', 2],
-    ['أكواب ورق صغيرة', 'تغليف', 'كارتون', 2], ['أكواب ورق كبيرة', 'تغليف', 'كارتون', 2], ['أغطية أكواب', 'تغليف', 'كارتون', 2],
-    ['ثلج', 'مشروبات', 'كيس', 5], ['ماء معدني', 'مشروبات', 'كارتون', 3], ['مناديل', 'تغليف', 'باكيت', 10],
-  ],
-};
-
 /* ================= حالة التطبيق ================= */
 const S = {
   mode: null,          // 'owner' | 'staff'
@@ -101,6 +85,16 @@ const S = {
   sups: [],
 };
 const rid = () => S.rest?.id;
+// المخازن الثلاثة. اسم كل واحد يكتبه المدير
+const STORES = ['المخزن الأول', 'المخزن الثاني', 'المخزن الثالث'];
+const storeName = (n, names = S.rest?.store_names) => names?.[(n || 1) - 1] || STORES[(n || 1) - 1];
+// نفس الاسم بمخزنين: label يگول المادة بيا مخزن، حتى ما يختار الغلط
+function labels(list, names) {
+  const k = i => i.name.trim().toLowerCase(), n = {};
+  list.forEach(i => { if (!i.archived) n[k(i)] = (n[k(i)] || 0) + 1; });
+  list.forEach(i => { i.label = n[k(i)] > 1 ? `${i.name} (${storeName(i.store, names)})` : i.name; });
+  return list;
+}
 const canWrite = () => S.rest && S.rest.is_active && new Date(S.rest.subscription_ends_at) > new Date();
 // الميزة شغالة بهذا المطعم؟ صاحب المنصة يوقفها من لوحة الإدارة، والبيانات تبقى محفوظة
 const on = k => featureOn(S.rest?.features_off, k);
@@ -517,10 +511,10 @@ API.onSignedOut(() => { if (!leaving && S.mode === 'owner') { sessionLost(); go(
 
 /* ================= هيكل شاشات المدير ================= */
 function shell(active, body, { title, sub, back, pay } = {}) {
-  const nav = [['home', 'الرئيسية', I.home], ['items', 'المواد', I.box], ['log', 'السجل', I.log], ['alerts', 'التنبيهات', I.bell], ['more', 'المزيد', I.more]];
+  const nav = [['home', 'الرئيسية', I.home], ['items', 'المخازن', I.box], ['log', 'السجل', I.log], ['alerts', 'التنبيهات', I.bell], ['more', 'المزيد', I.more]];
   $('#app').innerHTML = `<div class="shell">
     <header class="topbar">
-      ${back ? `<a class="icon-btn" href="${back}" aria-label="رجوع">${I.back}</a>` : `<div class="logo-mark">م</div>`}
+      ${back ? `<a class="icon-btn" href="${back}" aria-label="رجوع">${I.back}</a>` : active === 'home' ? '' : `<div class="logo-mark">م</div>`}
       <div class="title"><b>${esc(title || S.rest?.name || 'مخزني')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
       ${G.button()}
     </header>
@@ -534,7 +528,7 @@ function shell(active, body, { title, sub, back, pay } = {}) {
 async function loadItems(force) {
   if (!force && S.items.length && Date.now() - S.itemsAt < 15000) return S.items;
   const id = rid(), [list, use] = await Promise.all([API.items(id), usage(id)]);
-  S.items = list.map(i => ({ ...i, use: +use[i.id] || 0 })); S.itemsAt = Date.now(); return S.items;
+  S.items = labels(list.map(i => ({ ...i, use: +use[i.id] || 0 }))); S.itemsAt = Date.now(); return S.items;
 }
 // معدل السحب يتغير ببطء، فيكفي كل 10 دقايق. وإذا ما وصل، المواد تطلع بدون توقع
 let useOf = {};
@@ -573,49 +567,36 @@ async function live(key, load, draw, seed) {
 function loading() { const m = $('#main'); if (m) m.innerHTML = '<div class="empty">لحظة…</div>'; }
 function failBox(e) { const m = $('#main'); if (m) { m.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn ghost block" style="margin-top:10px" id="retry">إعادة المحاولة</button>`; $('#retry').onclick = () => location.reload(); } }
 
-/* ---------- الرئيسية ---------- */
+/* ---------- الرئيسية: الشعار وزر الدخول إلى المخزن، وجوه بس الشي اللي يحتاجك ---------- */
 routes.home = () => {
   shell('home', '<div class="empty">لحظة…</div>');
   return live('home', async () => {
-    const [items, rep, notifs, start, asks, counts] = await Promise.all([loadItems(true), API.report(rid(), startOf('today')), API.notifications(rid(), 6), G.load(), RQ.pending(), CN.pending()]);
-    return { items, rep, notifs, start, asks, counts, day: isoDay() };
-  }, ({ items, rep, notifs, start, asks, counts, day }) => {
-    if (day !== isoDay()) rep = { totals: { out_n: 0, out_v: 0, waste_n: 0, waste_v: 0 } }; // أرقام البارحة ما تطلع على إنها اليوم
+    const [items, notifs, start, asks, counts, plan] = await Promise.all([loadItems(true), API.notifications(rid(), 3), G.load(), RQ.pending(), CN.pending(), CN.plan()]);
+    return { items, notifs, start, asks, counts, plan };
+  }, ({ items, notifs, start, asks, counts, plan }) => {
     PH.load();
-    const active = items.filter(i => !i.archived);
-    const value = active.reduce((a, i) => a + Math.max(+i.stock, 0) * itemCost(i), 0);
-    const low = active.filter(i => ['bad', 'warn'].includes(stockState(i)[0]));
-    const t = rep.totals, outVal = +t.out_v + +t.waste_v;
+    const active = items.filter(i => !i.archived), low = active.filter(isLow).length;
     const exp = active.filter(i => i.expiry_date && daysTo(i.expiry_date) <= S.rest.expiry_alert_days).length;
     const days = daysLeft(S.rest);
     const sells = on('sales') && items.some(i => i.sale_deduct !== null); // سجّل بيع من قبل، فزر البيع يطلع بالرئيسية
-    const path = G.state(start, active), ready = !path || active.some(i => +i.stock > 0); // المطعم الجديد: خطواته بس، وبعد ما يكتب الموجود تطلع القيمة والأزرار
+    const path = G.state(start, active), ready = !path || active.some(i => +i.stock > 0); // المطعم الجديد: خطواته بس، وبعد ما يكتب الموجود تطلع الأزرار
+    const line = (cls, href, text, go) => `<a class="note ${cls} banner" href="${href}" style="margin-top:12px;text-decoration:none"><span>${text}</span><b>${go}</b></a>`;
     $('#main').innerHTML = `
-      ${RQ.card(asks)}${CN.card(counts)}
+      <section class="card gate"><div class="logo-mark big">م</div><h1>مخزني</h1>
+        <a class="btn block" id="enter" href="#/items">${I.box} دخول إلى المخزن</a>
+        <span class="small muted">3 مخازن${active.length ? ` · ${nItems(active.length)}` : ''}</span></section>
+      <div class="todo">${RQ.card(asks)}${CN.card(counts)}${CN.dueCard(plan)}
       ${G.party()}
-      ${path ? '' : push.banner()}
-      ${path ? G.card(path) : ''}
-      ${days <= 7 && days > 0 ? `<div class="note warn banner" style="margin-bottom:12px"><span>${S.rest.plan === 'trial' ? 'التجربة المجانية' : 'اشتراكك'}: باقي <b>${daysText(days)}</b></span>${PAY_BTN}</div>` : ''}
-      ${ready ? `<div class="hero">
-        <span class="lbl">قيمة المخزن الحالية تقريباً</span>
-        <span class="big num">${money(value)}</span>
-        <span class="lbl">${active.length} مادة بالمخزن</span>
-      </div>
-      <div class="actions ${['', 'two', '', 'four'][1 + sells + on('count')]}">
+      ${days <= 7 && days > 0 ? `<div class="note warn banner"><span>${S.rest.plan === 'trial' ? 'التجربة المجانية' : 'اشتراكك'}: باقي <b>${daysText(days)}</b></span>${PAY_BTN}</div>` : ''}
+      ${path ? G.card(path) : push.banner()}</div>
+      ${ready ? `<div class="actions ${['', 'two', '', 'four'][1 + sells + on('count')]}">
         ${sells ? `<a class="action in" href="#/sale">${I.sale}<span>بيع</span></a>` : ''}
         <a class="action in" href="#/move/in">${I.in}<span>استلام</span></a>
         <a class="action out" href="#/move/out">${I.out}<span>سحب</span></a>
         ${on('count') ? `<a class="action cnt" href="#/count">${I.count}<span>جرد</span></a>` : ''}
       </div>` : ''}
-      ${path ? '' : `<div class="grid2" style="margin-top:12px">
-        <div class="card stat"><b class="num">${t.out_n}</b><span>عملية سحب اليوم</span></div>
-        <div class="card stat"><b class="num">${money(outVal)}</b><span>قيمة المصروف اليوم</span></div>
-        <div class="card stat ${low.length ? 'warn' : ''}"><b class="num">${low.length}</b><span>مواد قربت تخلص</span></div>
-        <div class="card stat ${t.waste_n ? 'bad' : ''}"><b class="num">${t.waste_n}</b><span>تالف اليوم</span></div>
-      </div>`}
-      ${exp ? `<a class="note bad banner" href="#/expiry" style="margin-top:12px;text-decoration:none"><span>⏰ <b>${exp}</b> ${exp > 2 && exp < 11 ? 'مواد' : 'مادة'} صلاحيتها منتهية أو قربت</span><b>شوفها</b></a>` : ''}
-      ${!path && low.length ? `<div class="section-h"><h2>${on('order') ? 'تحتاج طلب من المورد' : 'مواد قربت تخلص'}</h2><a href="#/order"><b>سوّي قائمة طلب</b></a></div>
-      <div class="list">${low.slice(0, 6).map(itemRow).join('')}</div>` : ''}
+      ${exp ? line('bad', '#/expiry', `⏰ <b>${exp}</b> ${exp > 2 && exp < 11 ? 'مواد' : 'مادة'} صلاحيتها منتهية أو قربت`, 'شوفها') : ''}
+      ${low && ready ? line('warn', '#/items/low', `⚠️ <b>${low}</b> ${low > 2 && low < 11 ? 'مواد خالصة أو قربت' : 'مادة خالصة أو قربت'} تخلص`, 'شوفها') : ''}
       ${notifs.length ? `<div class="section-h"><h2>آخر التنبيهات</h2><a href="#/alerts">الكل</a></div>
       <div class="list">${notifs.map(notifRow).join('')}</div>` : path ? '' : '<p class="small muted center" style="margin:18px 0 0">ماكو تنبيهات بعد. أول ما أحد يسحب شي راح يوصلك هنا.</p>'}`;
     push.bind();
@@ -623,9 +604,10 @@ routes.home = () => {
     bindNotifRows();
   });
 };
-function itemRow(it) {
+const isLow = i => stockState(i)[0] !== 'ok';
+function itemRow(it, where) {
   const [k, t] = stockState(it);
-  return `<a class="row" href="#/item/${it.id}">${PH.tag(it)}<div class="main"><b>${esc(it.name)}</b><span>${esc(it.category)}${it.is_critical ? ' · مهمة' : ''}${it.expiry_date ? ' · صلاحية ' + dayText(it.expiry_date) : ''}${it.archived ? ' · مؤرشفة' : ''}</span></div>
+  return `<a class="row" href="#/item/${it.id}">${PH.tag(it)}<div class="main"><b>${esc(it.name)}</b><span>${esc(where ? storeName(it.store) : it.category)}${it.is_critical ? ' · مهمة' : ''}${it.expiry_date ? ' · صلاحية ' + dayText(it.expiry_date) : ''}${it.archived ? ' · مؤرشفة' : ''}</span></div>
     <div class="end"><b class="num">${fmt(it.stock)} <small>${esc(it.unit)}</small></b><span class="pill ${k}">${t}</span></div></a>`;
 }
 function bindNotifRows() {
@@ -633,52 +615,95 @@ function bindNotifRows() {
     const read = b.classList.contains('unread') && (b.classList.remove('unread'), API.markRead(rid(), b.dataset.n).catch(() => {}).then(refreshUnread));
     if (b.dataset.k === 'request') return go('#/requests');
     if (b.dataset.k === 'staff_count') return go('#/counted');
+    if (b.dataset.k === 'count_due') return go('#/count');
     if (b.dataset.k === 'chat') return go('#/chat');
     await read;
   });
 }
 
-/* ---------- المواد ---------- */
-let itemFilter = { q: '', cat: '', archived: false };
-routes.items = () => {
-  shell('items', '<div class="empty">لحظة…</div>');
+/* ---------- المخازن الثلاثة، ومواد كل مخزن ---------- */
+const PAGE = 60; // المخزن يتحمل آلاف المواد، فالقائمة تطلع جزء جزء
+let itemFilter = { q: '', cat: '', archived: false, n: PAGE };
+const inStore = (i, n) => (i.store || 1) === n;
+const nItems = n => n === 1 ? 'مادة وحدة' : n === 2 ? 'مادتين' : fmt(n) + (n > 2 && n < 11 ? ' مواد' : ' مادة');
+routes.items = arg => {
+  const st = /^[123]$/.test(arg) ? +arg : 0, low = arg === 'low', key = st || (low ? 'low' : 'all');
+  if (itemFilter.key !== key) itemFilter = { key, q: '', cat: '', archived: false, n: PAGE };
+  shell('items', '<div class="empty">لحظة…</div>', st || low ? { back: low ? '#/home' : '#/items', title: low ? 'قربت تخلص' : storeName(st) } : { title: 'المخازن', sub: S.rest.name });
+  const f = itemFilter, pool = () => S.items.filter(i => (!st || inStore(i, st)) && !!i.archived === f.archived && (!low || isLow(i)));
   const rows = () => {
-    const q = itemFilter.q.trim();
-    const list = S.items.filter(i => !!i.archived === itemFilter.archived && (!itemFilter.cat || i.category === itemFilter.cat) && (!q || i.name.includes(q) || i.category.includes(q)));
-    return list.length ? list.map(itemRow).join('') : `<div class="empty">${S.items.length ? 'ماكو نتائج' : 'ما ضفت مواد بعد'}</div>`;
+    const q = f.q.trim(), list = pool().filter(i => (!f.cat || i.category === f.cat) && (!q || i.name.includes(q) || i.category.includes(q)));
+    if (!st && !low && !q) return '';
+    return list.length ? list.slice(0, f.n).map(i => itemRow(i, !st)).join('') + (list.length > f.n ? `<button type="button" class="row more-rows" id="more">عرض المزيد (باقي ${fmt(list.length - f.n)})</button>` : '') : `<div class="empty">${low ? 'كل المواد متوفرة 👌' : 'ماكو نتائج'}</div>`;
+  };
+  const paint = () => {
+    const h = rows(), box = $('#il'); box.innerHTML = h; box.classList.toggle('hide', !h); $('#stores')?.classList.toggle('hide', !!h);
+    $('#more') && ($('#more').onclick = () => { f.n += PAGE * 3; paint(); });
+  };
+  const find = `<div class="find"><div class="search">${I.search}<input class="input" id="q" placeholder="${st ? 'دوّر على مادة…' : 'دوّر بكل المخازن…'}" value="${esc(f.q)}" autocomplete="off"></div><button class="icon-btn" id="iscan" aria-label="مسح QR">${I.qr}</button></div>`;
+  const bind = () => {
+    paint();
+    $('#q').oninput = e => { f.q = e.target.value; f.n = PAGE; paint(); };
+    $('#iscan').onclick = async () => {
+      const c = await scanBarcode(); if (!c) return;
+      const it = findByCode(S.items, c);
+      if (it) go('#/item/' + it.id);
+      else toast('هذا الكود مو لمادة من مخزنك', 'danger');
+    };
+  };
+  const add = () => itemForm({ store: st });
+  const draw = () => {
+    if (low) {
+      $('#main').innerHTML = `<div class="stack">${on('order') && pool().length ? '<a class="btn block" href="#/order">سوّي قائمة طلب</a>' : ''}<div class="list" id="il"></div></div>`;
+      return paint();
+    }
+    if (!st) { // الصفحة الأولى: ثلاث مخازن
+      const active = pool(), worth = a => a.reduce((t, i) => t + Math.max(+i.stock, 0) * itemCost(i), 0), all = worth(active);
+      $('#main').innerHTML = `<div class="stack">${active.length ? find : ''}
+        <div class="list hide" id="il"></div>
+        <div class="stack" id="stores">${STORES.map((_, x) => {
+          const n = x + 1, a = active.filter(i => inStore(i, n)), v = worth(a), few = a.filter(isLow).length;
+          return `<a class="card store" href="#/items/${n}"><span class="store-ic">${I.box}<i class="num">${n}</i></span><div class="main"><b>${esc(storeName(n))}</b><span>${a.length ? `${nItems(a.length)}${v ? ` · <span class="num">${money(v)}</span>` : ''}` : canWrite() ? 'ماكو مواد بعد. اضغط وضيف' : 'ماكو مواد بعد'}</span>${few ? `<span class="pill warn">${few === 1 ? 'مادة' : few === 2 ? 'مادتين' : fmt(few)} تحتاج شراء</span>` : ''}</div><span class="go">${I.back}</span></a>`;
+        }).join('')}
+          ${all ? `<div class="card banner"><span>قيمة كل المخازن تقريباً</span><b class="num">${money(all)}</b></div>` : ''}
+          ${canWrite() ? '<button type="button" class="btn ghost sm" id="ren">✏️ غيّر أسماء المخازن</button>' : ''}
+          ${active.length ? '<a class="btn ghost sm" href="#/labels">🖨️ طباعة ملصقات QR</a>' : ''}</div></div>`;
+      if (active.length) bind();
+      $('#ren') && ($('#ren').onclick = renameStores);
+      return;
+    }
+    if (!S.items.some(i => inStore(i, st))) { // مخزن فارغ: بس طرق الإضافة
+      $('#main').innerHTML = `<div class="card empty">ماكو مواد هنا بعد</div>${canWrite() ? `<div class="stack" style="margin-top:12px"><button class="btn block" id="add">+ ضيف أول مادة</button><a class="btn ghost block" href="#/import/${st}">عندي ملف Excel</a></div>` : ''}`;
+      $('#add') && ($('#add').onclick = add); return;
+    }
+    const cats = [...new Set(S.items.filter(i => !i.archived && inStore(i, st)).map(i => i.category))], old = S.items.some(i => i.archived && inStore(i, st));
+    $('#main').innerHTML = `<div class="stack">${find}
+        ${cats.length > 1 || old ? `<div class="chips"><button class="chip ${!f.cat && !f.archived ? 'on' : ''}" data-cat="">الكل</button>${cats.map(c => `<button class="chip ${f.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}${old ? `<button class="chip ${f.archived ? 'on' : ''}" data-arch="1">المؤرشفة</button>` : ''}</div>` : ''}
+        <div class="list" id="il"></div>
+      </div>
+      ${canWrite() ? `<button class="fab" id="add" aria-label="إضافة مادة">${I.plus}</button>` : ''}`;
+    bind();
+    $$('[data-cat]').forEach(b => b.onclick = () => { Object.assign(f, { cat: b.dataset.cat, archived: false, n: PAGE }); draw(); });
+    $('[data-arch]') && ($('[data-arch]').onclick = () => { Object.assign(f, { archived: !f.archived, cat: '', n: PAGE }); draw(); });
+    $('#add') && ($('#add').onclick = add);
   };
   return live('items', () => loadItems(true), list => {
     S.items = list;
     PH.load();
-    if (document.activeElement?.id === 'q') { $('#il').innerHTML = rows(); return; } // يكتب بالبحث، فما ننزل الكيبورد
-    const draw = () => {
-      if (!S.items.length) { // أول مرة: بس طرق الإضافة
-        $('#main').innerHTML = `<div class="card empty">ما ضفت مواد بعد</div>${canWrite() ? '<div class="stack" style="margin-top:12px"><button class="btn block" id="add">ضيف أول مادة</button><a class="btn ghost block" href="#/import">عندي ملف Excel</a></div>' : ''}`;
-        $('#add') && ($('#add').onclick = () => itemForm()); return;
-      }
-      const cats = [...new Set(S.items.filter(i => !i.archived).map(i => i.category))];
-      $('#main').innerHTML = `
-        <div class="stack">
-          <div class="find"><div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(itemFilter.q)}" autocomplete="off"></div><button class="icon-btn" id="iscan" aria-label="مسح QR">${I.qr}</button></div>
-          <div class="chips"><button class="chip ${!itemFilter.cat && !itemFilter.archived ? 'on' : ''}" data-cat="">الكل</button>${cats.map(c => `<button class="chip ${itemFilter.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}<button class="chip ${itemFilter.archived ? 'on' : ''}" data-arch="1">المؤرشفة</button></div>
-          <div class="list" id="il">${rows()}</div>
-          <a class="btn ghost sm" href="#/labels">🖨️ طباعة ملصقات QR</a>
-        </div>
-        ${canWrite() ? `<button class="fab" id="add" aria-label="إضافة مادة">${I.plus}</button>` : ''}`;
-      $('#q').oninput = e => { itemFilter.q = e.target.value; $('#il').innerHTML = rows(); };
-      $$('[data-cat]').forEach(b => b.onclick = () => { itemFilter.cat = b.dataset.cat; itemFilter.archived = false; draw(); });
-      $('[data-arch]').onclick = () => { itemFilter.archived = !itemFilter.archived; itemFilter.cat = ''; draw(); };
-      $('#add') && ($('#add').onclick = () => itemForm());
-      $('#iscan').onclick = async () => {
-        const c = await scanBarcode(); if (!c) return;
-        const it = findByCode(S.items, c);
-        if (it) go('#/item/' + it.id);
-        else toast('هذا الكود مو لمادة من مخزنك', 'danger');
-      };
-    };
+    if (document.activeElement?.id === 'q' && $('#il')) return paint(); // يكتب بالبحث، فما ننزل الكيبورد
     draw();
   }, S.items.length ? S.items : undefined);
 };
+function renameStores() {
+  sheet(`<h3>أسماء المخازن</h3><form class="stack" id="rnf" novalidate>${STORES.map((t, i) => `<label class="f">${t}<input class="input" data-sn maxlength="30" value="${esc(storeName(i + 1))}" placeholder="${['مثلاً: الثلاجة', 'مثلاً: المواد الجافة', 'مثلاً: المشروبات'][i]}"></label>`).join('')}<button class="btn block" id="rn-go">حفظ</button></form>`, el => {
+    $('#rnf', el).onsubmit = e => {
+      e.preventDefault();
+      const names = $$('[data-sn]', el).map((x, i) => x.value.trim() || STORES[i]);
+      if (new Set(names).size < 3) return toast('كل مخزن يحتاج اسم مختلف', 'danger');
+      busy($('#rn-go', el), async () => { Object.assign(S.rest, await API.updateRestaurant(rid(), { store_names: names })); closeSheet(); S.itemsAt = 0; toast('انحفظت الأسماء ✓', 'ok'); render(); });
+    };
+  });
+}
 
 async function loadSups(force) {
   if (force || !S.sups.length) S.sups = await API.suppliers(rid());
@@ -689,73 +714,79 @@ const supOptions = sel => S.sups.filter(s => !s.archived || s.id === sel).map(s 
 async function itemForm(it = {}, after) {
   try { await loadSups(); } catch { /* النموذج يفتح بدون قائمة الموردين */ }
   const cats = [...new Set(S.items.map(i => i.category))];
-  const isNew = !it.id;
+  const isNew = !it.id, here = it.store || 1;
   sheet(`<h3>${isNew ? 'مادة جديدة' : 'تعديل ' + esc(it.name)}</h3>
-    ${isNew && !after ? '<p class="small" style="margin-top:-6px">عندك مواد هواي؟ <a href="#/import" id="i-imp"><b>استوردها من Excel</b></a></p>' : ''}
+    ${isNew && !after ? `<p class="small" style="margin-top:-6px">عندك مواد هواي؟ <a href="#/import/${here}" id="i-imp"><b>استوردها من Excel</b></a></p>` : ''}
     <form class="stack" id="itf" novalidate>
       <label class="f">اسم المادة<input class="input" id="i-name" required maxlength="60" value="${esc(it.name || '')}"></label>
       <div class="row2">
         <label class="f">القسم<input class="input" id="i-cat" list="cats" maxlength="30" value="${esc(it.category || '')}"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
         <label class="f">الوحدة<input class="input" id="i-unit" list="units" maxlength="15" value="${esc(it.unit || 'كيلو')}"><datalist id="units">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist></label>
       </div>
-      ${isNew && !after ? `<div class="row2"><label class="f">الكمية الموجودة هسه<small>رصيد افتتاحي</small><input class="input" id="i-open" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
-        <label class="f">تنتهي صلاحيتها<small>اختياري</small><input class="input" id="i-exp" type="date"></label></div>` : ''}
+      <label class="f">المخزن<select class="input" id="i-store">${STORES.map((_, i) => `<option value="${i + 1}" ${here === i + 1 ? 'selected' : ''}>${esc(storeName(i + 1))}</option>`).join('')}</select></label>
+      ${isNew && !after ? '<label class="f">الكمية الموجودة هسه<input class="input" id="i-open" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>' : ''}
       <div class="row2">
         <label class="f">سعر الوحدة<input class="input" id="i-cost" type="number" inputmode="decimal" min="0" step="any" value="${it.cost_price ?? ''}" placeholder="0"></label>
         <label class="f">العملة<select class="input" id="i-cur"><option value="IQD">دينار</option><option value="USD" ${it.cost_currency === 'USD' ? 'selected' : ''}>دولار</option></select></label>
       </div>
-      <div class="row2">
-        <label class="f">نبهني إذا نزل تحت<small>الحد الأدنى للطلب</small><input class="input" id="i-min" type="number" inputmode="decimal" min="0" step="any" value="${it.min_qty ?? ''}" placeholder="0"></label>
-        <label class="f">سحب كبير إذا تجاوز<small>كمية بالمرة الوحدة</small><input class="input" id="i-alert" type="number" inputmode="decimal" min="0" step="any" value="${it.alert_qty ?? ''}" placeholder="بدون"></label>
-      </div>
-      ${S.sups.length ? `<label class="f">المورد <small>(اختياري، يفيد بقائمة الطلب)</small><select class="input" id="i-sup"><option value="">بدون</option>${supOptions(it.supplier_id)}</select></label>` : ''}
+      <label class="f">نبهني إذا نزل تحت<input class="input" id="i-min" type="number" inputmode="decimal" min="0" step="any" value="${it.min_qty ?? ''}" placeholder="0"></label>
+      <div class="list"><details class="fold extra" ${isNew ? '' : 'open'}><summary><b>خيارات أكثر</b></summary><div class="stack">
+      ${isNew && !after ? '<label class="f">تنتهي صلاحيتها<small>للكمية الموجودة هسه</small><input class="input" id="i-exp" type="date"></label>' : ''}
+      <label class="f">سحب كبير إذا تجاوز<small>كمية بالمرة الوحدة، ويوصلك تنبيه</small><input class="input" id="i-alert" type="number" inputmode="decimal" min="0" step="any" value="${it.alert_qty ?? ''}" placeholder="بدون"></label>
+      ${S.sups.length ? `<label class="f">المورد <small>(يفيد بقائمة الطلب)</small><select class="input" id="i-sup"><option value="">بدون</option>${supOptions(it.supplier_id)}</select></label>` : ''}
       <label class="switch"><span><b>مادة مهمة / غالية</b><br><small class="muted">كل سحب منها ينبهك حتى لو طافي تنبيه السحوبات العادية</small></span><input type="checkbox" id="i-crit" ${it.is_critical ? 'checked' : ''}></label>
       ${!isNew ? `<label class="switch"><span><b>أرشفة المادة</b><br><small class="muted">تختفي من القوائم وتبقى بالسجل</small></span><input type="checkbox" id="i-arch" ${it.archived ? 'checked' : ''}></label>` : ''}
+      </div></details></div>
       <div id="i-err"></div>
-      <button class="btn block" id="i-save">${isNew ? 'إضافة' : 'حفظ'}</button>
+      ${isNew && !after ? '<div class="row2"><button class="btn" id="i-save">إضافة</button><button type="button" class="btn ghost" id="i-next">ضيف وكمّل غيرها</button></div>' : `<button class="btn block" id="i-save">${isNew ? 'إضافة' : 'حفظ'}</button>`}
     </form>`, el => {
     $('#i-imp', el) && ($('#i-imp', el).onclick = () => closeSheet());
-    $('#itf', el).onsubmit = e => {
-      e.preventDefault();
+    if (isNew && !after && it.again) $('#i-name', el).focus();
+    const send = (btn, more) => {
       const name = $('#i-name').value.trim();
       if (!name) { $('#i-err').innerHTML = '<div class="err">اكتب اسم المادة</div>'; return; }
-      busy($('#i-save'), async () => {
-        const saved = await API.saveItem(rid(), {
-          id: it.id, name, category: $('#i-cat').value.trim(), unit: $('#i-unit').value.trim(),
+      busy(btn, async () => {
+        const to = +$('#i-store').value, saved = await API.saveItem(rid(), {
+          id: it.id, name, category: $('#i-cat').value.trim(), unit: $('#i-unit').value.trim(), store: to,
           cost_price: $('#i-cost').value, cost_currency: $('#i-cur').value, min_qty: $('#i-min').value,
           alert_qty: $('#i-alert').value, supplier_id: $('#i-sup') ? $('#i-sup').value : it.supplier_id, is_critical: $('#i-crit').checked,
           archived: $('#i-arch')?.checked, barcode: it.barcode,
         });
-        const open = +($('#i-open')?.value || 0);
+        const open = +($('#i-open')?.value || 0), next = { store: to, category: saved.category === 'عام' ? '' : saved.category, unit: saved.unit, again: true };
         if (isNew && open > 0) await API.move(rid(), { item_id: saved.id, type: 'in', qty: open, reason: 'رصيد افتتاحي', expiry_date: $('#i-exp').value });
-        closeSheet(); toast(isNew ? 'انضافت المادة ✓' : 'انحفظ ✓', 'ok');
+        closeSheet(); toast(isNew ? `انضافت ${name} ✓` : 'انحفظ ✓', 'ok');
         S.itemsAt = 0; after ? after(saved) : render();
+        if (more) itemForm(next);
       });
     };
+    $('#itf', el).onsubmit = e => { e.preventDefault(); send($('#i-save')); };
+    $('#i-next', el) && ($('#i-next', el).onclick = () => send($('#i-next'), true));
   });
 }
 
 /* ---------- استيراد المواد من Excel ---------- */
-routes.import = async () => {
-  shell('items', '<div class="empty">لحظة…</div>', { back: '#/items', title: 'استيراد من Excel' });
+routes.import = async arg => {
+  let to = /^[123]$/.test(arg) ? +arg : 1;
+  shell('items', '<div class="empty">لحظة…</div>', { back: '#/items' + (arg ? '/' + to : ''), title: 'استيراد من Excel' });
   if (!canWrite()) { $('#main').innerHTML = '<div class="note bad">الاشتراك منتهي، فما تگدر تضيف مواد هسه.</div>'; return; }
   try { await loadItems(true); } catch (e) { return failBox(e); }
   $('#main').innerHTML = `<div class="stack">
     <div class="card stack"><h2 style="font-size:17px">1. جهّز الملف</h2><p class="muted small" style="margin:0">نزّل النموذج واكتب موادك بيه، أو استخدم ملفك إذا بيه عمود اسمه "المادة". بس الاسم ضروري، والباقي اختياري.</p>
       <button class="btn ghost" id="im-tpl">تنزيل النموذج</button></div>
-    <div class="card stack"><h2 style="font-size:17px">2. اختار الملف</h2><label class="f">ملف Excel (xlsx) أو CSV<input class="input" style="padding-top:11px" id="im-f" type="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
+    <div class="card stack"><h2 style="font-size:17px">2. اختار المخزن والملف</h2><label class="f">المواد تنضاف إلى<select class="input" id="im-st">${STORES.map((_, i) => `<option value="${i + 1}" ${to === i + 1 ? 'selected' : ''}>${esc(storeName(i + 1))}</option>`).join('')}</select></label><label class="f">ملف Excel (xlsx) أو CSV<input class="input" style="padding-top:11px" id="im-f" type="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
     <div id="im-out" aria-live="polite"></div></div>`;
   $('#im-tpl').onclick = () => saveFile('نموذج مواد مخزني.xlsx', window.MKImport.template());
+  let got = null;
+  $('#im-st').onchange = e => { to = +e.target.value; if (got) importPreview(got, $('#im-out'), to); };
   $('#im-f').onchange = async e => {
     const input = e.target, file = input.files[0], out = $('#im-out'); if (!file) return;
     out.innerHTML = '<div class="empty">نقرا الملف…</div>';
-    try { importPreview(await window.MKImport.read(file), out); } catch (x) { out.innerHTML = `<div class="err">${esc(x.message)}</div>`; }
+    try { got = await window.MKImport.read(file); importPreview(got, out, to); } catch (x) { out.innerHTML = `<div class="err">${esc(x.message)}</div>`; }
     input.value = ''; // حتى يگدر يختار نفس الملف بعد ما يصلحه
   };
 };
-const nItems = n => fmt(n) + (n > 2 && n < 11 ? ' مواد' : ' مادة');
-function importPreview({ items, bad, cols }, out) {
-  const have = new Set(S.items.map(i => i.name.trim().toLowerCase()));
+function importPreview({ items, bad, cols }, out, to) {
+  const have = new Set(S.items.filter(i => inStore(i, to)).map(i => i.name.trim().toLowerCase()));
   const fresh = items.filter(i => !have.has(i.name.toLowerCase())), old = items.length - fresh.length;
   const line = i => [i.category, i.expiry_date && 'صلاحية ' + dayText(i.expiry_date), i.cost_price && `سعر ${fmt(i.cost_price)} ${i.cost_currency === 'USD' ? 'دولار' : 'د.ع'}`].filter(Boolean).join(' · ');
   const more = n => n > 20 ? `<div class="empty">و${fmt(n - 20)} غيرها</div>` : '';
@@ -763,7 +794,7 @@ function importPreview({ items, bad, cols }, out) {
   const newRow = i => `<div class="row" style="cursor:default"><div class="main"><b>${esc(i.name)}</b><span>${esc(line(i))}</span></div><b class="num">${fmt(i.qty)} <small>${esc(i.unit || 'قطعة')}</small></b></div>`;
   out.innerHTML = `<div class="stack"><div class="card stack"><h2 style="font-size:17px">3. راجع وأضف</h2>
       <div class="banner"><span>مواد جديدة</span><span class="pill ${fresh.length ? 'ok' : ''}">${fmt(fresh.length)}</span></div>
-      ${old ? `<div class="banner"><span>موجودة عندك من قبل، تبقى مثل ما هي</span><span class="pill">${fmt(old)}</span></div>` : ''}
+      ${old ? `<div class="banner"><span>موجودة بهذا المخزن من قبل، تبقى مثل ما هي</span><span class="pill">${fmt(old)}</span></div>` : ''}
       ${bad.length ? `<div class="banner"><span>سطور بيها غلط، ما تنضاف</span><span class="pill bad">${fmt(bad.length)}</span></div>` : ''}
       ${cols.qty === undefined && fresh.length ? '<div class="note warn">الملف ما بيه عمود "الموجود"، فالمواد تنضاف برصيد صفر.</div>' : ''}
       ${fresh.length ? `<button class="btn block" id="im-go">إضافة ${nItems(fresh.length)}</button>` : '<div class="note">ماكو مواد جديدة بهذا الملف.</div>'}</div>
@@ -772,8 +803,8 @@ function importPreview({ items, bad, cols }, out) {
   $('#im-go') && ($('#im-go').onclick = () => busy($('#im-go'), async () => {
     let added = 0;
     // الموجود ينترك بالسيرفر، فإذا انقطع النت بالنص يعيد نفس الملف وما يتكرر شي
-    for (let i = 0; i < fresh.length; i += 200) added += (await API.importItems(rid(), fresh.slice(i, i + 200))).added;
-    toast(`انضافت ${nItems(added)} ✓`, 'ok'); S.itemsAt = 0; itemFilter = { q: '', cat: '', archived: false }; go('#/items');
+    for (let i = 0; i < fresh.length; i += 200) added += (await API.importItems(rid(), fresh.slice(i, i + 200), to)).added;
+    toast(`انضافت ${nItems(added)} ✓`, 'ok'); S.itemsAt = 0; itemFilter = {}; go('#/items/' + to);
   }));
 }
 
@@ -789,9 +820,9 @@ routes.item = async id => {
     const cost = p => p.currency === 'USD' ? '$' + fmt(p.unit_cost) : money(p.unit_cost);
     const undated = +it.stock - batches.reduce((a, b) => a + +b.qty_left, 0);
     const [k, t] = stockState(it);
-    $('.topbar .title b').textContent = it.name;
+    $('.topbar .title b').textContent = it.name; $('.topbar .icon-btn').href = '#/items/' + (it.store || 1);
     $('#main').innerHTML = `
-      <div class="hero">${PH.tag(it, 'lg')}<span class="lbl">${esc(it.category)} · <span class="pill ${k}">${t}</span></span>
+      <div class="hero">${PH.tag(it, 'lg')}<span class="lbl">${esc(storeName(it.store))} · ${esc(it.category)} · <span class="pill ${k}">${t}</span></span>
         <span class="big"><span class="num">${fmt(it.stock)}</span> ${esc(it.unit)}</span>
         ${it.use > 0 ? `<span class="lbl">${lasts(it) === null ? '' : `<b>${lasts(it) > 60 ? 'يكفيك أكثر من شهرين' : lasts(it) ? 'يكفيك تقريباً ' + daysText(lasts(it)) : 'يخلص اليوم'}</b> · `}تسحب <span class="num">${fmt(+it.use.toFixed(it.use < 1 ? 2 : 1))}</span> ${esc(it.unit)} باليوم</span>` : ''}
         <span class="lbl">${itemCost(it) > 0 ? `القيمة تقريباً <span class="num">${money(Math.max(+it.stock, 0) * itemCost(it))}</span>` : 'سعرها مو مكتوب، اكتبه من تعديل المادة'}${+it.min_qty ? ' · الحد الأدنى ' + fmt(it.min_qty) : ''}${it.alert_qty ? ' · سحب كبير فوق ' + fmt(it.alert_qty) : ''}</span>
@@ -915,7 +946,7 @@ routes.move = async (type = 'out', itemId) => {
         <div class="seg">${['out', 'in', 'waste'].map(t => `<button type="button" class="${t} ${t === type ? 'on' : ''}" data-t="${t}">${TYPE[t].t}</button>`).join('')}</div>
         <button type="button" class="btn ghost sm" id="m-scan">📷 اختار المادة بمسح QR</button>
         <label class="f">المادة
-          <select class="input" id="m-item"><option value="">اختار المادة…</option>${items.map(i => `<option value="${i.id}" ${sel?.id === i.id ? 'selected' : ''}>${esc(i.name)} — ${fmt(i.stock)} ${esc(i.unit)}</option>`).join('')}</select>
+          <select class="input" id="m-item"><option value="">اختار المادة…</option>${items.map(i => `<option value="${i.id}" ${sel?.id === i.id ? 'selected' : ''}>${esc(i.label)} — ${fmt(i.stock)} ${esc(i.unit)}</option>`).join('')}</select>
         </label>
         <label class="f">الكمية ${sel ? `<small>(${esc(sel.unit)} · الموجود ${fmt(sel.stock)})</small>` : ''}<input class="input" id="m-qty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
         ${type === 'in' ? `<div class="row2"><label class="f">سعر الوحدة<small>اختياري، يصير سعر المادة</small><input class="input" id="m-cost" type="number" inputmode="decimal" min="0" step="any" placeholder="${sel ? fmt(sel.cost_price) : ''}"></label>
@@ -1286,7 +1317,7 @@ routes.labels = async () => {
     $('#main').innerHTML = `<div class="stack">
       <div class="note">كل ملصق بيه <b>QR</b> ينقرا بكاميرة أي موبايل (آيفون أو أندرويد) ويفتح المادة مباشرة للسحب. اطبعهن على ورق ملصقات A4 (24 بالورقة) أو ورق عادي وقصهن، والصقهن على <b>رف المادة</b>.</div>
       <div class="banner"><button class="btn ghost sm" id="all1">كل مادة 1</button><button class="btn ghost sm" id="none">صفّر الكل</button></div>
-      <div class="list">${items.map(i => `<div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted">${esc(i.category)} · ${esc(i.unit)}</div></div>
+      <div class="list">${items.map(i => `<div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted">${esc(storeName(i.store))} · ${esc(i.unit)}</div></div>
         <input class="input num" type="number" min="0" max="200" inputmode="numeric" data-lc="${i.id}" value="${counts[i.id] ?? 1}" aria-label="عدد ملصقات ${esc(i.name)}"></div>`).join('') || '<div class="empty">ضيف مواد أولاً</div>'}</div>
       <button class="btn block" id="pr">🖨️ طباعة</button>
     </div>`;
@@ -1331,7 +1362,7 @@ function staffLogin(codeArg) {
   (inC.value ? inP : inC).focus();
   const enter = r => {
     S.staff = { token: r.token, sid: r.staff_id, name: r.name, role: r.role, restaurant: r.restaurant_name, code: r.code || inC.value };
-    sType = 'out'; sCat = ''; sQ = ''; // ما يرث اختيارات الموظف اللي قبله
+    sType = 'out'; sCat = ''; sQ = ''; sStore = 0; // ما يرث اختيارات الموظف اللي قبله
     store.set('mk-code', S.staff.code); store.set('mk-staff', S.staff); S.mode = 'staff'; API.unlisten();
     const pi = store.get('mk-pending-item', null);
     if (pi) { store.del('mk-pending-item'); return go('#/s/item/' + pi); }
@@ -1373,7 +1404,7 @@ function staffExpired() {
   toast('انتهت الجلسة أو انوقف حسابك، سجّل دخول من جديد', 'danger');
   go('#/staff-login');
 }
-let sType = 'out', sCat = '', sQ = '', lastMove = null;
+let sType = 'out', sCat = '', sQ = '', sStore = 0, lastMove = null;
 const staffPush = makePush({
   flag: () => 'mk-push-on-s-' + S.staff.sid, save: s => API.staffPushOn(S.staff.token, s), onChange: () => redrawStaff(),
   text: { app: 'مخزني', why: 'حتى يوصلك جواب المدير على طلبك وجردك', test: 'هيج راح يوصلك جواب المدير ✓', done: 'تمام! جواب المدير راح يوصل لهذا الموبايل' },
@@ -1418,9 +1449,13 @@ async function staffHome(args) {
   refreshStaffStock();
   if (canHear() && staffPush.token !== S.staff.token) { staffPush.token = S.staff.token; staffPush.sync().then(redrawStaff); }
   const drawGrid = () => {
-    const cats = [...new Set(S.sItems.map(i => i.category))];
+    // أكثر من مخزن بيه مواد: يختار المخزن أول
+    const depots = [...new Set(S.sItems.map(i => i.store || 1))].sort(), names = MKS.staffInfo()?.stores;
+    if (depots.length < 2 || !depots.includes(sStore)) sStore = 0;
+    const cats = [...new Set(S.sItems.filter(i => !sStore || inStore(i, sStore)).map(i => i.category))];
+    if (!cats.includes(sCat)) sCat = '';
     const q = sQ.trim();
-    const list = S.sItems.filter(i => (!sCat || i.category === sCat) && (!q || i.name.includes(q)));
+    const list = S.sItems.filter(i => (!sStore || inStore(i, sStore)) && (!sCat || i.category === sCat) && (!q || i.name.includes(q)));
     const info = MKS.staffInfo(), ask = sType === 'out' && RQ.asks(), box = ask ? RQ.basket() : {};
     const hide = 'mk-push-no-' + S.staff.sid, bell = canHear() && !G.staffTip() && ['off', 'install'].includes(staffPush.state()) && !store.get(hide, false), left = lastMove ? lastMove.at + 6e5 - Date.now() : 0;
     const top = [info?.can ? `<a class="btn dark block" href="#/s/sale">${I.sale} تسجيل البيع</a>` : '', CN.button()].filter(Boolean);
@@ -1434,8 +1469,9 @@ async function staffHome(args) {
       ${ask ? RQ.mine() : ''}
       ${sType === 'waste' && info?.dishes.length && info.spoil !== false ? '<a class="note banner" href="#/s/waste" style="text-decoration:none"><span>أكلة جاهزة خربت؟</span><b>سجّل الأكلة</b></a>' : ''}
       <div class="search">${I.search}<input class="input" id="q" placeholder="دوّر على مادة…" value="${esc(sQ)}" autocomplete="off"></div>
+      ${depots.length > 1 ? `<div class="seg depots">${[0, ...depots].map(n => `<button type="button" class="${sStore === n ? 'on' : ''}" data-st="${n}">${n ? esc(storeName(n, names)) : 'الكل'}</button>`).join('')}</div>` : ''}
       ${cats.length > 1 ? `<div class="chips"><button class="chip ${!sCat ? 'on' : ''}" data-c="">الكل</button>${cats.map(c => `<button class="chip ${sCat === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
-      <div class="tiles">${list.map(i => { const st = +i.stock <= 0 ? 'zero' : (+i.min_qty > 0 && +i.stock <= +i.min_qty ? 'low' : ''); return `<button class="tile ${st} ${box[i.id] ? 'picked' : ''}" data-i="${i.id}">${PH.tag(i)}<b>${esc(i.name)}</b><span><span class="num">${fmt(i.stock)}</span> ${esc(i.unit)}</span>${box[i.id] ? `<span class="pill">تطلب <span class="num">${fmt(box[i.id])}</span></span>` : ''}</button>`; }).join('') || '<div class="empty">ماكو مواد</div>'}</div>
+      <div class="tiles">${list.map(i => { const st = +i.stock <= 0 ? 'zero' : (+i.min_qty > 0 && +i.stock <= +i.min_qty ? 'low' : ''); return `<button class="tile ${st} ${box[i.id] ? 'picked' : ''}" data-i="${i.id}">${PH.tag(i)}<b>${esc(sStore ? i.name : i.label)}</b><span><span class="num">${fmt(i.stock)}</span> ${esc(i.unit)}</span>${box[i.id] ? `<span class="pill">تطلب <span class="num">${fmt(box[i.id])}</span></span>` : ''}</button>`; }).join('') || '<div class="empty">ماكو مواد</div>'}</div>
       ${ask ? RQ.bar() : ''}
     </div>`;
     RQ.bind();
@@ -1443,6 +1479,7 @@ async function staffHome(args) {
     if (bell) { staffPush.bind($('#sp')); $('#sp-no').onclick = () => { store.set(hide, true); $('#sp').remove(); }; }
     $$('[data-t]').forEach(b => b.onclick = () => { sType = b.dataset.t; drawGrid(); });
     $$('[data-c]').forEach(b => b.onclick = () => { sCat = b.dataset.c; drawGrid(); });
+    $$('[data-st]').forEach(b => b.onclick = () => { sStore = +b.dataset.st; sCat = ''; drawGrid(); });
     const qi = $('#q'); qi.oninput = () => { sQ = qi.value; const p = qi.selectionStart; drawGrid(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
     $$('[data-i]').forEach(b => b.onclick = () => qtySheet(S.sItems.find(i => i.id === b.dataset.i)));
     $('#sscan').onclick = async () => { const c = await scanBarcode(); if (c) staffCode(c); };
@@ -1585,7 +1622,7 @@ function queueBar() {
     + (others.length ? bar(`حركات محفوظة لـ ${esc(others.join('، '))} — تنرسل لما يدخل بحسابه`) : '');
 }
 function refreshStaffStock() {
-  S.sItems = store.get('mk-staff-items', []);
+  S.sItems = labels(store.get('mk-staff-items', []), MKS.staffInfo()?.stores);
   S.queue.forEach(m => { const it = S.sItems.find(i => i.id === m.item_id); if (it) it.stock = +it.stock + (m.type === 'in' ? m.qty : -m.qty); });
 }
 // حركة وصلت للسيرفر: نعدل الرصيد المحفوظ مثله
@@ -1652,7 +1689,7 @@ const RQ = window.MKRequests({ on, $, $$, S, API, routes, esc, fmt, uuid, store,
   sync: () => syncStaffItems().then(refreshStaffStock), redraw: redrawStaff, undo });
 
 /* ================= الجرد وكشف النقص (count.js) ================= */
-const CN = window.MKCounts({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, saveFile, fileName, isoDay, dayText, dateStr, ago: UI.ago,
+const CN = window.MKCounts({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, saveFile, fileName, isoDay, dayText, dateStr, ago: UI.ago, storeName, inStore, nItems, STORES,
   MKS, RQ, send: sendOrQueue, waiting: () => myQueue().filter(m => m.type === 'count'), sync: () => syncStaffItems().then(refreshStaffStock), undo, scanBarcode, findByCode });
 
 /* ================= المصاريف والربح الصافي (profit.js) ================= */
@@ -1662,7 +1699,7 @@ window.MKProfit({ $, $$, S, API, routes, I, esc, money, uuid, rid, shell, sheet,
 window.MKBranches({ featureOn, switchRest, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, dateStr, isoDay, dayText, saveFile, fileName });
 const PH = window.MKPhotos({ $, $$, S, API, esc, rid, sheet, closeSheet, confirmBox, busy, toast });
 window.MKPay({ $, $$, S, API, routes, I, esc, money, store, rid, shell, confirmBox, busy, toast, failBox, copy, saveFile, qrSvg, qrPng, WHATSAPP, dayText, isoDay, dateStr, daysLeft, daysText });
-const G = window.MKGuide({ on, pageOff, RQ, $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, TEMPLATES, SUMMARY_HOURS });
+const G = window.MKGuide({ on, pageOff, RQ, $, $$, S, API, routes, I, esc, fmt, uuid, store, rid, go, shell, sheet, closeSheet, busy, toast, failBox, canWrite, loadItems, push, waLink, WHATSAPP, SUMMARY_HOURS });
 const AC = window.MKAccount({ $, S, API, routes, esc, shell, confirmBox, busy, toast, failBox, dayText, isoDay });
 
 /* ================= صفحة التعريف والدعوات (landing.js) ================= */

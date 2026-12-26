@@ -1,4 +1,4 @@
-/* مخزني — الاشتراك والدفع: المدير يختار المدة ويحوّل ويدز إثبات التحويل. الإدارة تتأكد من الفلوس وتفعّل من لوحتها، والطلب لحاله ما يفتح شي */
+/* مخزني — الاشتراك والدفع: المدير يحوّل ويدز إثبات التحويل. الإدارة تتأكد من الفلوس وتفعّل من لوحتها، والطلب لحاله ما يفتح شي */
 window.MKPay = function (ctx) {
   'use strict';
   const { $, $$, S, API, routes, I, esc, money, store, rid, shell, confirmBox, busy, toast, failBox, copy, saveFile, qrSvg, qrPng, WHATSAPP, dayText, isoDay, dateStr, daysLeft, daysText } = ctx;
@@ -50,7 +50,7 @@ window.MKPay = function (ctx) {
     try { p = await API.myPayments(id); } catch (e) { return failBox(e); }
     if (location.hash !== '#/pay' || rid() !== id) return; // طلع قبل ما توصل البيانات
     r = Object.assign(S.rest, p.sub); // ممكن التطبيق فاتح من المحفوظ والاشتراك تغير
-    const b = p.billing, plans = ['monthly', 'yearly'].filter(k => !b || b[k]), last = p.requests[0], pend = last?.status === 'pending' ? last : null, old = p.requests.filter(x => x !== pend);
+    const b = p.billing, plans = b?.yearly ? ['monthly', 'yearly'].filter(k => b[k]) : ['monthly'], last = p.requests[0], pend = last?.status === 'pending' ? last : null, old = p.requests.filter(x => x !== pend);
     if (draft?.rid !== id) draft = { rid: id, receipt: '', ref: '', ...store.get(KEY, {}) };
     if (!plans.includes(draft.plan)) draft.plan = plans[0];
     const d = draft, days = daysLeft(r), info = (k, v) => `<div class="banner"><span class="muted">${k}</span><b>${v}</b></div>`;
@@ -74,12 +74,14 @@ window.MKPay = function (ctx) {
       return;
     }
 
-    const save12 = b?.monthly && b.yearly && b.monthly * 12 > b.yearly ? b.monthly * 12 - b.yearly : 0;
+    // أول شهر بسعر أقل، للي بعده ما اشترك. السيرفر هو اللي يقرر منو
+    const cost = k => k === 'monthly' && b.first || b[k], was = '<s class="was num">';
+    const price = k => !b ? '' : k === 'monthly' && b.first ? `<span>${was}${money(b.monthly)}</s></span><b class="num">${money(b.first)}</b><small class="muted">أول شهر، وبعدها <span class="num">${money(b.monthly)}</span> بالشهر</small>` : `<b class="num">${money(b[k])}</b>`;
     $('#main').innerHTML = `<div class="stack">${status}
       ${last?.status === 'rejected' ? `<div class="note bad"><b>آخر طلب ما تأكد.</b> ${esc(last.reason || 'ما لگينا التحويل عدنا.')}<br>تأكد من التحويل ودز الطلب من جديد.</div>` : ''}
       <form class="stack steps" id="pf" novalidate>
-        <h2>اختار المدة</h2>
-        <div class="${plans.length > 1 ? 'grid2' : 'stack'}">${plans.map(k => `<button type="button" class="plan" data-plan="${k}"><span>${PLAN[k][0]}</span>${b ? `<b class="num">${money(b[k])}</b>` : ''}${k === 'yearly' && save12 ? `<small class="muted">توفّر <span class="num">${money(save12)}</span></small>` : ''}</button>`).join('')}</div>
+        <h2>${plans.length > 1 ? 'اختار المدة' : 'اشتراك شهري'}</h2>
+        ${plans.length > 1 ? `<div class="grid2">${plans.map(k => `<button type="button" class="plan" data-plan="${k}"><span>${PLAN[k][0]}</span>${price(k)}</button>`).join('')}</div>` : b ? `<div class="plan on offer">${price('monthly')}</div>` : ''}
         <h2>حوّل المبلغ</h2>
         ${b ? `<div class="card stack">
           <div class="banner"><span class="muted">المبلغ</span><b class="num" id="p-amt" style="font-size:19px"></b></div>
@@ -100,7 +102,7 @@ window.MKPay = function (ctx) {
 
     const err = m => { $('#p-e').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
     const keep = () => store.set(KEY, { plan: d.plan, ref: d.ref });
-    const plan = () => { $$('[data-plan]').forEach(x => { const on = x.dataset.plan === d.plan; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); if (b) $('#p-amt').textContent = money(b[d.plan]); };
+    const plan = () => { $$('[data-plan]').forEach(x => { const on = x.dataset.plan === d.plan; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); if (b) $('#p-amt').textContent = money(cost(d.plan)); };
     const image = () => {
       $('#p-img').innerHTML = `${d.receipt ? `<img class="receipt" alt="صورة التحويل" src="${d.receipt}" style="margin-bottom:10px">` : ''}<label class="btn ${d.receipt ? 'ghost' : 'dark'} block file" id="p-l">📷 ${d.receipt ? 'بدّل الصورة' : 'ضيف صورة التحويل'}<input type="file" accept="image/*" id="p-f"></label>`;
       $('#p-f').onchange = e => { const f = e.target.files[0]; if (f) busy($('#p-l'), async () => { d.receipt = await shrink(f); err(''); }).then(() => $('#p-img') && image()); };

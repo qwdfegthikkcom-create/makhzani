@@ -57,6 +57,8 @@
     throw e;
   }
   const ok = ({ data, error, status }) => { fail(error, status); return data; };
+  // كل السطور: السيرفر يرجع 1000 بالمرة بس
+  const pages = async (query, all = []) => { const part = ok(await query().range(all.length, all.length + 999)); all.push(...part); return part.length < 1000 ? all : pages(query, all); };
   // الدالة ترجع سبب المشكلة مكتوب بالعربي. الباقي: ماكو نت، أو القراءة طولت وانقطعت
   async function readInvoice(body) {
     const { data, error } = await sb.functions.invoke('read-invoice', { body });
@@ -111,9 +113,7 @@
     async signupMode() { return ok(await sb.rpc('signup_mode')); }, // review | open | closed
     async updateRestaurant(id, patch) { return ok(await sb.from('restaurants').update(patch).eq('id', id).select().single()); },
 
-    async items(rid) {
-      return ok(await sb.from('item_stock').select('*').eq('restaurant_id', rid).order('category').order('name'));
-    },
+    async items(rid) { return pages(() => sb.from('item_stock').select('*').eq('restaurant_id', rid).order('category').order('name').order('id')); },
     // معدل السحب باليوم لكل مادة، من آخر أسبوعين
     async usage(rid) { return ok(await sb.rpc('owner_usage', { p_restaurant_id: rid })); },
     async saveItem(rid, it) {
@@ -122,16 +122,13 @@
         min_qty: +it.min_qty || 0, alert_qty: it.alert_qty ? +it.alert_qty : null, is_critical: !!it.is_critical,
         cost_price: +it.cost_price || 0, cost_currency: it.cost_currency || 'IQD',
         supplier_id: it.supplier_id || null, archived: !!it.archived,
-        barcode: (it.barcode || '').trim() || null,
+        barcode: (it.barcode || '').trim() || null, store: +it.store || 1,
       };
       if (it.id) return ok(await sb.from('items').update(row).eq('id', it.id).eq('restaurant_id', rid).select().single());
       return ok(await sb.from('items').insert({ ...row, restaurant_id: rid }).select().single());
     },
     async generateBarcodes(rid, ids) { return ok(await sb.rpc('owner_generate_barcodes', { p_restaurant_id: rid, p_item_ids: ids || null })); },
-    async addItems(rid, list) {
-      return ok(await sb.from('items').insert(list.map(x => ({ ...x, restaurant_id: rid }))).select());
-    },
-    async importItems(rid, rows) { return ok(await sb.rpc('owner_import_items', { p_restaurant_id: rid, p_rows: rows })); },
+    async importItems(rid, rows, store) { return ok(await sb.rpc('owner_import_items', { p_restaurant_id: rid, p_rows: rows, p_store: store })); },
     async move(rid, m) {
       const qty = Math.abs(+m.qty);
       const signed = m.type === 'in' ? qty : m.type === 'adjust' ? +m.qty : -qty;
@@ -305,6 +302,7 @@
       }));
     },
     async stockCount(rid, lines, note, clientId) { return ok(await sb.rpc('owner_stock_count', { p_restaurant_id: rid, p_lines: lines, p_note: note || null, p_client_id: clientId })); },
+    async countPlan(rid) { return ok(await sb.rpc('owner_count_plan', { p_restaurant_id: rid })); }, // موعد جرد كل مخزن
     async counts(rid, limit = 20) {
       return ok(await sb.from('stock_counts').select('*').eq('restaurant_id', rid).order('created_at', { ascending: false }).limit(limit));
     },
@@ -369,7 +367,7 @@
     async adminRestaurants() { return ok(await sb.rpc('admin_restaurants')); },
     async adminProblems() { return ok(await sb.rpc('admin_problems')); },
     async adminDetail(rid) { return ok(await sb.rpc('admin_restaurant_detail', { p_restaurant_id: rid })); },
-    async adminSetBilling(b) { return ok(await sb.rpc('admin_set_billing', { p_monthly: b.monthly, p_yearly: b.yearly, p_method: b.method, p_account: b.account, p_qr: b.qr ?? '' })); },
+    async adminSetBilling(b) { return ok(await sb.rpc('admin_set_billing', { p_monthly: b.monthly, p_yearly: b.yearly, p_method: b.method, p_account: b.account, p_qr: b.qr ?? '', p_first: b.first || 0 })); },
     async adminSetSub(rid, p) {
       return ok(await sb.rpc('admin_set_subscription', { p_restaurant_id: rid, p_plan: p.plan ?? null, p_add_days: p.add_days ?? null, p_days: p.days ?? null, p_ends_at: p.ends_at ?? null, p_is_active: p.is_active ?? null, p_block_reason: p.block_reason ?? null }));
     },
@@ -419,7 +417,7 @@
     /* ===== الموظف (برمز PIN) ===== */
     async staffEnter(code, pin) { return ok(await sb.rpc('staff_enter', { p_code: code, p_pin: pin })); },
     async staffLogin(code, staffId, pin) { return ok(await sb.rpc('staff_login', { p_code: code, p_staff_id: staffId, p_pin: pin })); },
-    async staffItems(token) { return ok(await sb.rpc('staff_items', { p_token: token })); },
+    async staffItems(token) { return pages(() => sb.rpc('staff_items', { p_token: token })); },
     async staffMove(token, m) {
       return ok(await sb.rpc('staff_move', {
         p_token: token, p_item_id: m.item_id, p_type: m.type, p_qty: +m.qty,

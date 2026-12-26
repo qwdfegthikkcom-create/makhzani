@@ -29,7 +29,7 @@
   }
   // نفس الاسم حتى لو اختلفت الهمزة أو التاء المربوطة أو الفراغات
   const fold = t => String(t || '').trim().replace(/\s+/g, ' ').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
-  const byName = (items, name) => { const t = String(name || '').trim(), k = fold(t); return k ? items.find(i => i.name === t) || items.find(i => fold(i.name) === k) : undefined; };
+  const byName = (items, name) => { const t = String(name || '').trim(), k = fold(t); return k ? items.find(i => i.label === t) || items.find(i => i.name === t) || items.find(i => fold(i.name) === k) : undefined; };
   // السطر يا مادة من المخزن (item_id) يا مكون مكتوب باليد (name وسعره cost اختياري). unpriced: المكتوب باليد بدون سعر
   function calc(r, items, price) {
     const c = { lines: [], total: 0, missing: [], unpriced: [] };
@@ -151,7 +151,7 @@
         const line = (l, i) => {
           const it = itemOf(l);
           return `<div class="card stack inv-line" data-ln="${i}">
-            <div class="rc-item"><input class="input" data-name="${i}" list="r-ns" maxlength="60" placeholder="اسم المكون" autocomplete="off" enterkeyhint="next" value="${esc(it ? it.name : l.name)}" aria-label="اسم المكون">
+            <div class="rc-item"><input class="input" data-name="${i}" list="r-ns" maxlength="60" placeholder="اسم المكون" autocomplete="off" enterkeyhint="next" value="${esc(it ? it.label : l.name)}" aria-label="اسم المكون">
               ${ro ? '' : `<button type="button" class="icon-btn" data-del="${i}" aria-label="حذف المكون">${I.trash}</button>`}</div>
             <div class="rc-qty"><input class="input num" type="number" inputmode="decimal" min="0" step="any" placeholder="الكمية" enterkeyhint="next" data-qty="${i}" value="${esc(l.qty)}" aria-label="الكمية">
               <span data-uc="${i}">${unitCell(l, it, i)}</span><span class="cost" data-cc="${i}">${costCell(l, it, i)}</span></div><div class="stack" data-hc="${i}">${hint(l, it, i)}</div></div>`;
@@ -187,7 +187,7 @@
               <label class="f">المقادير تكفي كم صحن؟<input class="input num" id="r-p" type="number" inputmode="decimal" min="0" step="any" value="${esc(d.portions)}"></label></div>
             <div class="section-h" style="margin:8px 0 0"><h2>المكونات</h2></div>
             ${ro ? '' : '<p class="small muted" style="margin:-6px 0 0">اكتب اسم كل مكون بإيدك. إذا نفسه موجود بمخزنك ينربط وياه، فتنحسب كلفته وتنقص كميته لما تبيع.</p>'}
-            <datalist id="r-ns">${items.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist><datalist id="r-us">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist>
+            <datalist id="r-ns">${items.map(x => `<option value="${esc(x.label)}">`).join('')}</datalist><datalist id="r-us">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist>
             ${d.lines.map(line).join('')}
             ${ro ? '' : '<button type="button" class="btn ghost block" id="r-add">+ مكون ثاني</button>'}
             <label class="f">طريقة التحضير <small>(اختياري)</small><textarea class="input" id="r-note" rows="4" maxlength="2000">${esc(d.note)}</textarea></label>
@@ -205,7 +205,7 @@
               if (was !== l.item_id) cells(i); else if (!it) hints(i);
               totals();
             };
-            e.onchange = () => { const it = itemOf(l); if (it) e.value = it.name; };
+            e.onchange = () => { const it = itemOf(l); if (it) e.value = it.label; };
           });
           d.lines.forEach((_, i) => { bindCells(i); bindHints(i); });
           // زر "التالي" بالكيبورد ينقل للخانة الجاية، وما يحفظ الأكلة وهي ناقصة

@@ -71,7 +71,7 @@ window.MKBranches = function (ctx) {
         <div class="note">المواد تنقص من <b>${esc(S.rest.name)}</b> وتنضاف للفرع الثاني بنفس اللحظة، ويه صلاحيتها.</div>
         <label class="f">تنقل إلى<select class="input" id="t-to"><option value="">اختار الفرع…</option>${to.map(r => `<option value="${r.id}" ${r.id === d.to ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
         ${items.length > 8 ? `<div class="search">${I.search}<input class="input" id="t-s" placeholder="دوّر على مادة…" autocomplete="off"></div>` : ''}
-        <div class="list">${items.map(i => `<div class="count-row" data-row="${esc(i.name)}"><div><b>${esc(i.name)}</b><div class="small muted">الموجود <span class="num">${fmt(i.stock)}</span> ${esc(i.unit)}</div></div>
+        <div class="list">${items.map(i => `<div class="count-row" data-row="${esc(i.name)}"><div><b>${esc(i.label)}</b><div class="small muted">الموجود <span class="num">${fmt(i.stock)}</span> ${esc(i.unit)}</div></div>
           <input class="input num" type="number" inputmode="decimal" min="0" max="${+i.stock}" step="any" data-tq="${i.id}" value="${esc(d.qty[i.id] ?? '')}" placeholder="الكمية" aria-label="كمية ${esc(i.name)}"></div>`).join('') || '<div class="empty">ماكو مواد بيها رصيد</div>'}</div>
         <label class="f">ملاحظة <small>(اختياري)</small><input class="input" id="t-n" maxlength="200" value="${esc(d.note)}"></label>
         <div class="card banner"><span id="t-c"></span><b class="num" id="t-v"></b></div>
