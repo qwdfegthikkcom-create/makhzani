@@ -224,8 +224,8 @@ function moveRow(m, clickable, act = '') {
 /* ================= التثبيت وإشعارات الموبايل (Push) ================= */
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /android/i.test(navigator.userAgent);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-// الموقع انتقل لدومين خاص. الرابط القديم يحوّل لحاله، وإذا بعده بيه دخول أو حركات ما انرسلت يبقى يشتغل ويطلع شريط بس
-const moved = location.hostname.endsWith('.github.io'), inPanel = location.pathname.includes('/panel/');
+// الموقع انتقل لدومين خاص. الرابط القديم وwww يحوّلون لحالهم، وإذا بعده بيه دخول أو حركات ما انرسلت يبقى يشتغل ويطلع شريط بس
+const moved = location.hostname.endsWith('.github.io') || location.hostname === 'www.makhzani.app', inPanel = location.pathname.includes('/panel/');
 const newUrl = () => 'https://makhzani.app/' + (inPanel ? 'panel/' : '') + location.search + location.hash;
 if (moved) {
   const waiting = () => !inPanel && ['mk-queue', 'mk-failed'].some(k => store.get(k, []).length);
