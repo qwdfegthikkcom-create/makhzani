@@ -1,9 +1,9 @@
 /* مخزني — Service Worker تطبيق المطاعم */
-importScripts('sw-core.js?v=40');
+importScripts('sw-core.js?v=41');
 makhzaniSW({
-  prefix: 'mk-v', version: '40', other: 'panel/',
+  prefix: 'mk-v', version: '41', other: 'panel/',
   // بصمات ملفات الكود، يكتبها scripts/bump.js
-  sums: {"styles.css":"693d5cf93373a529","ui.js":"bb7b238350e30427","api.js":"627347a069ee5afd","export.js":"116f3e24d4641191","import.js":"a719cb5a69df5a64","recipes.js":"1390129589b9419d","scan.js":"313faeed7034b03d","purchases.js":"efba471379e96f67","sales.js":"7e17b2197891ff26","profit.js":"fe83252d25bd992a","requests.js":"a3fa8b76ca7097e5","count.js":"82b6dc64442eece9","branches.js":"8a8a2eccae12ce91","photos.js":"d59190bce98dce4b","account.js":"6a7640753f48606e","pay.js":"0d89003fac59b461","chat.js":"3487477f2f7d4465","guide.js":"f287968c27f62279","landing.js":"0c0ff0be3b7df31e","app.js":"327a99f2676613a2"},
+  sums: {"styles.css":"0ce67b85a02b0ce1","ui.js":"bb7b238350e30427","api.js":"1604154d1b692bd6","export.js":"116f3e24d4641191","import.js":"a719cb5a69df5a64","recipes.js":"1390129589b9419d","scan.js":"313faeed7034b03d","purchases.js":"efba471379e96f67","sales.js":"7e17b2197891ff26","profit.js":"fe83252d25bd992a","requests.js":"a3fa8b76ca7097e5","count.js":"82b6dc64442eece9","branches.js":"8a8a2eccae12ce91","photos.js":"d59190bce98dce4b","account.js":"6a7640753f48606e","pay.js":"0d89003fac59b461","chat.js":"3487477f2f7d4465","guide.js":"10e0ce7af54b6063","landing.js":"0c0ff0be3b7df31e","app.js":"10b298cd7f8f3be9"},
   shell: ['./', 'index.html', 'styles.css', 'ui.js', 'api.js', 'export.js', 'import.js', 'recipes.js', 'scan.js', 'purchases.js', 'sales.js', 'profit.js', 'requests.js', 'count.js', 'branches.js', 'photos.js', 'account.js', 'pay.js', 'chat.js', 'guide.js', 'landing.js', 'app.js', 'privacy.html', 'terms.html',
     'vendor/supabase.js', 'vendor/qrcode.js', 'vendor/html5-qrcode.min.js', 'vendor/jsbarcode.min.js',
     'fonts/plex-arabic-400.woff2', 'fonts/plex-arabic-600.woff2', 'fonts/plex-arabic-700.woff2', 'fonts/plex-latin-400.woff2', 'fonts/plex-latin-600.woff2', 'fonts/plex-latin-700.woff2',

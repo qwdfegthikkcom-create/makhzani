@@ -15,7 +15,7 @@
     home: ['الرئيسية', 'هنا تشوف مخزنك بنظرة وحدة.', 'من الأزرار: <b>استلام</b> للبضاعة الداخلة، و<b>سحب</b> للطالعة، و<b>جرد</b> حتى تعد الموجود.', ['order', 'المواد اللي قربت تخلص تطلعلك جوه، وتگدر تسوي منها قائمة طلب.']],
     items: ['المواد', 'كل مواد مخزنك وشكد باقي من كل وحدة.', 'زر <b>+</b> يضيف مادة. اضغط على أي مادة حتى تشوف حركاتها أو تعدلها.', 'اطبع ملصقات QR والصقها على الرفوف، فالموظف يصورها بدل ما يدوّر بالقائمة.'],
     item: ['صفحة المادة', 'تشوف الباقي من المادة، ومنو سحب منها ومتى.', ['forecast', '<b>يكفيك تقريباً</b>: نحسبها من سحبك بآخر أسبوعين، وتطلع بعد 3 أيام شغل.'], '<b>تعديل المادة</b> يغير السعر والحد الأدنى. من ينزل الباقي تحت الحد الأدنى يوصلك تنبيه.', 'حركة مسجلة غلط؟ اضغط عليها جوه وألغيها.'],
-    open: ['الموجود عندك هسه', 'اكتب شكد عندك من كل مادة اليوم. هاي بداية الحساب.', 'المادة اللي ما عندك منها، اتركها فارغة.', 'تسويها مرة وحدة بس. بعدها الاستلام والسحب يغيرون الرقم لحالهم.'],
+    open: ['الموجود عندك هسه', 'اكتب شكد عندك من كل مادة اليوم. هاي بداية الحساب.', 'المادة اللي ما عندك منها، اتركها فارغة.', '<b>السعر</b> إنت تحدده: شكد تشتري الوحدة. منه تنحسب قيمة مخزنك وكلفة أكلاتك.', 'تسويها مرة وحدة بس. بعدها الاستلام والسحب يغيرون الرقم لحالهم.'],
     import: ['استيراد من Excel', 'إذا عندك مواد هواي بملف، ضيفها كلها مرة وحدة.', 'نزّل النموذج، اكتب موادك، وبعدها اختار الملف. تراجعها قبل ما تنضاف.'],
     move: ['تسجيل حركة', '<b>استلام</b>: بضاعة دخلت. <b>سحب</b>: مادة طلعت للمطبخ. <b>تالف</b>: مادة خربت.', ['spoil', 'أكلة جاهزة خربت؟ من <b>تالف</b> اضغط <b>سجّل الأكلة</b>، وتنقص مكوناتها لحالها.'], 'اختار المادة، اكتب الكمية، واضغط حفظ.', 'غلطت؟ من <b>السجل</b> اضغط على الحركة وألغيها.'],
     log: ['السجل', 'كل حركة بالمخزن: منو سواها، وشكد، وبيا وقت.', 'اضغط على أي حركة حتى تشوف تفاصيلها أو تلغيها.'],
@@ -93,7 +93,7 @@
     }
     const STEP = {
       items: ['ضيف مواد مخزنك', 'اختار قائمة جاهزة وعدّلها، أو ضيفها بإيدك.', () => `<div class="row2"><button class="btn" data-tpl="مطعم">قائمة مطعم</button><button class="btn" data-tpl="كافيه">قائمة كافيه</button></div><div class="row2"><a class="btn ghost" href="#/items">أضيفها بإيدي</a><a class="btn ghost" href="#/import">من ملف Excel</a></div>`],
-      open: ['اكتب الموجود عندك هسه', 'شكد عندك اليوم من كل مادة؟ تسويها مرة وحدة.', () => '<a class="btn block" href="#/open">اكتب الكميات</a>'],
+      open: ['اكتب الموجود عندك هسه', 'شكد عندك اليوم من كل مادة، وشكد سعرها؟ تسويها مرة وحدة.', () => '<a class="btn block" href="#/open">اكتب الكميات</a>'],
       team: ['ضيف موظفينك', 'كل موظف يدخل برمزه من موبايله، وكل سحب يطلع باسمه.', () => '<a class="btn block" href="#/team">ضيف موظف</a><button type="button" class="link" data-skip="team">أشتغل وحدي، بعدين</button>'],
       push: ['خلي التنبيه يوصل موبايلك', 'حتى تعرف بكل سحب وإنت مو بالمطعم.', () => push.banner().replace('margin-bottom:12px', '') + '<button type="button" class="link" data-skip="push">بعدين</button>'],
       out: ['سجّل أول سحب', 'اختار مادة واكتب كمية طلعت للمطبخ. بعدها مخزنك جاهز.', () => '<a class="btn block" href="#/move/out">سجّل سحب</a>'],
@@ -107,8 +107,8 @@
     const party = () => Date.now() - (mine().party || 0) < 864e5 ? `<div class="note ok banner" style="margin-bottom:12px"><span><b>🎉 مخزنك صار يشتغل</b><br>شوف شنو تسوي كل يوم.</span><a class="btn sm" href="#/help">وريني</a></div>` : '';
     function bind(redraw) {
       $$('[data-tpl]').forEach(b => b.onclick = () => busy(b, async () => {
-        const list = TEMPLATES[b.dataset.tpl].map(([name, category, unit, min_qty, cost_price, is_critical]) => ({ name, category, unit, min_qty, cost_price, is_critical: !!is_critical }));
-        await API.addItems(rid(), list); toast(`انضافت ${list.length} مادة. هسه اكتب شكد عندك منها`, 'ok');
+        const list = TEMPLATES[b.dataset.tpl].map(([name, category, unit, min_qty, is_critical]) => ({ name, category, unit, min_qty, is_critical: !!is_critical }));
+        await API.addItems(rid(), list); toast(`انضافت ${list.length} مادة. هسه اكتب شكد عندك منها وشكد سعرها`, 'ok');
         S.itemsAt = 0; go('#/open');
       }));
       $$('[data-skip]').forEach(b => b.onclick = () => { keep({ skip: [...(mine().skip || []), b.dataset.skip] }); redraw(); });
@@ -125,21 +125,28 @@
         const items = S.items.filter(i => !i.archived && +i.stock === 0), groups = {}, key = 'mk-open-' + rid(), draft = store.get(key, {});
         items.forEach(i => (groups[i.category] = groups[i.category] || []).push(i));
         if (!items.length) { $('#main').innerHTML = S.items.length ? '<div class="card empty">كل موادك إلها رصيد ✓<br>إذا الرقم غلط، صلّحه من الجرد.</div><a class="btn block" style="margin-top:12px" href="#/count">افتح الجرد</a>' : '<div class="card empty">ضيف مواد أول</div><a class="btn block" style="margin-top:12px" href="#/items">المواد</a>'; return; }
-        $('#main').innerHTML = `<div class="note" style="margin-bottom:4px">اكتب شكد عندك من كل مادة. اللي ما عندك منها اتركها فارغة.</div>
-          <form id="of" novalidate>${Object.entries(groups).map(([g, list]) => `<div class="section-h"><h2>${esc(g)}</h2></div><div class="list">${list.map(i => `<div class="count-row"><div><b>${esc(i.name)}</b><div class="small muted">${esc(i.unit)}</div></div>
-            <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-o="${i.id}" value="${esc(draft[i.id] ?? '')}" placeholder="0" aria-label="الموجود من ${esc(i.name)} بالـ${esc(i.unit)}"></div>`).join('')}</div>`).join('')}
-          <div class="save-bar"><button class="btn block" id="o-go">حفظ الكميات</button></div></form>`;
-        $$('[data-o]').forEach(inp => inp.oninput = () => { const d = store.get(key, {}); if (inp.value === '') delete d[inp.dataset.o]; else d[inp.dataset.o] = inp.value; store.set(key, d); });
+        $('#main').innerHTML = `<div class="note" style="margin-bottom:4px">اكتب شكد عندك من كل مادة، وسعر الوحدة اللي تشتري بيه. اللي ما عندك منها اتركها فارغة.<br><span class="small">السعر إنت تحدده، وتگدر تكتبه أو تغيره بعدين من صفحة المادة.</span></div>
+          <form id="of" novalidate>${Object.entries(groups).map(([g, list]) => `<div class="section-h"><h2>${esc(g)}</h2></div><div class="list"><div class="count-row two small muted" aria-hidden="true"><span></span><span>الكمية</span><span>السعر</span></div>${list.map(i => `<div class="count-row two"><div><b>${esc(i.name)}</b><div class="small muted">${esc(i.unit)}</div></div>
+            <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-o="${i.id}" value="${esc(draft[i.id] ?? '')}" placeholder="0" aria-label="الموجود من ${esc(i.name)} بالـ${esc(i.unit)}">
+            <input class="input num" type="number" inputmode="decimal" min="0" step="any" data-pr="${i.id}" value="${esc(draft['pr-' + i.id] ?? (+i.cost_price || ''))}" placeholder="${i.cost_currency === 'USD' ? 'دولار' : 'دينار'}" aria-label="سعر ${esc(i.unit)} ${esc(i.name)} بال${i.cost_currency === 'USD' ? 'دولار' : 'دينار'}"></div>`).join('')}</div>`).join('')}
+          <div class="save-bar"><button class="btn block" id="o-go">حفظ</button></div></form>`;
+        const remember = (inp, k) => inp.oninput = () => { const d = store.get(key, {}); if (inp.value === '') delete d[k]; else d[k] = inp.value; store.set(key, d); };
+        $$('[data-o]').forEach(inp => remember(inp, inp.dataset.o)); $$('[data-pr]').forEach(inp => remember(inp, 'pr-' + inp.dataset.pr));
         const ids = {}; // نفس الرقم لنفس المادة، حتى إذا انقطع النت وعادها ما تنحسب مرتين
         $('#of').onsubmit = e => {
           e.preventDefault();
-          const bad = $$('[data-o]').find(i => i.validity.badInput || (i.value !== '' && !(+i.value >= 0)));
-          if (bad) { bad.focus(); return toast(`الموجود من ${S.items.find(i => i.id === bad.dataset.o).name} غير صحيح`, 'danger'); }
+          const nameOf = id => S.items.find(i => i.id === id).name;
+          const bad = $$('[data-o], [data-pr]').find(i => i.validity.badInput || (i.value !== '' && !(+i.value >= 0)));
+          if (bad) { bad.focus(); return toast(`${bad.dataset.o ? 'الموجود من ' + nameOf(bad.dataset.o) : 'سعر ' + nameOf(bad.dataset.pr)} غير صحيح`, 'danger'); }
           const lines = $$('[data-o]').filter(i => +i.value > 0).map(i => ({ item_id: i.dataset.o, qty: +i.value, client_id: ids[i.dataset.o] = ids[i.dataset.o] || uuid() }));
-          if (!lines.length) return toast('اكتب الموجود لمادة وحدة على الأقل', 'danger');
+          const prices = $$('[data-pr]').filter(i => +i.value !== +items.find(x => x.id === i.dataset.pr).cost_price);
+          if (!lines.length && !prices.length) return toast('اكتب الموجود لمادة وحدة على الأقل', 'danger');
           busy($('#o-go'), async () => {
-            await API.openStock(rid(), lines);
-            store.del(key); S.itemsAt = 0; toast(`انحفظ الموجود لـ ${fmt(lines.length)} مادة ✓`, 'ok'); go('#/home');
+            // الأسعار أول، حتى قيمة المخزن تنحسب صح من أول حركة
+            await Promise.all(prices.map(i => API.setPrice(rid(), i.dataset.pr, i.value || 0)));
+            if (lines.length) await API.openStock(rid(), lines);
+            store.del(key); S.itemsAt = 0;
+            toast(lines.length ? `انحفظ الموجود لـ ${fmt(lines.length)} مادة ✓` : 'انحفظت الأسعار ✓', 'ok'); go('#/home');
           });
         };
       } catch (e) { failBox(e); }

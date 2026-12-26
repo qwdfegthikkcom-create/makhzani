@@ -142,6 +142,7 @@
         expiry_date: m.expiry_date || null, batch_id: m.batch_id || null,
       }).select().single());
     },
+    async setPrice(rid, id, price) { ok(await sb.from('items').update({ cost_price: +price }).eq('id', id).eq('restaurant_id', rid).select('id').single()); },
     // رصيد البداية لكل المواد مرة وحدة. إذا انعاد نفس الطلب (النت انقطع) الموجود ينترك
     async openStock(rid, lines) {
       ok(await sb.from('movements').upsert(lines.map(l => ({ restaurant_id: rid, item_id: l.item_id, type: 'in', qty: l.qty, reason: 'رصيد افتتاحي', client_id: l.client_id })), { onConflict: 'client_id', ignoreDuplicates: true }));

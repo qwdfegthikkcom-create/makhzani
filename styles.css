@@ -221,6 +221,7 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .count-row{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
 .count-row:first-child{border-top:0}
 .count-row .input{min-height:44px;text-align:center}
+.count-row.two{grid-template-columns:minmax(0,1fr) minmax(64px,84px) minmax(76px,100px);gap:8px} .count-row.two>span{text-align:center} .count-row.two .input{padding-inline:6px}
 
 /* الفترات والفواتير */
 .range{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
