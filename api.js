@@ -417,7 +417,7 @@
     },
 
     /* ===== الموظف (برمز PIN) ===== */
-    async staffDirectory(code) { return ok(await sb.rpc('staff_directory', { p_code: code })); },
+    async staffEnter(code, pin) { return ok(await sb.rpc('staff_enter', { p_code: code, p_pin: pin })); },
     async staffLogin(code, staffId, pin) { return ok(await sb.rpc('staff_login', { p_code: code, p_staff_id: staffId, p_pin: pin })); },
     async staffItems(token) { return ok(await sb.rpc('staff_items', { p_token: token })); },
     async staffMove(token, m) {

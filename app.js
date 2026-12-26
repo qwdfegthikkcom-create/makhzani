@@ -1108,7 +1108,7 @@ routes.team = async () => {
         <span class="code-big">${esc(S.rest.code)}</span>
         <div class="row2"><button class="btn ghost sm" id="cp">نسخ رابط الدخول</button><button class="btn ghost sm" id="qr">${I.qr} QR للموظفين</button></div>
         <a class="btn block" href="#/staff-login/${esc(S.rest.code)}">${I.user} افتح صفحة الموظف هنا</a>
-        <span class="muted small">جرّبها من موبايلك بدون ما تطلع من حسابك. اختار الاسم واكتب رمزه، ومن تضغط خروج ترجع لحسابك.</span>
+        <span class="muted small">جرّبها من موبايلك بدون ما تطلع من حسابك. اكتب رمز الموظف، ومن تضغط خروج ترجع لحسابك.</span>
       </div>
       <div class="section-h"><h2>الموظفين (${list.length})</h2></div>
       <div class="list">${list.length ? list.map(s => `<button class="row" data-s="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن (سحب واستلام)' : 'موظف (سحب فقط)'}${s.can_sell && on('sales') ? ' · يسجل البيع' : ''}${s.must_ask && on('requests') ? ' · يطلب موافقة' : ''}${s.can_count && on('count') ? ' · يجرد' : ''}${s.locked_until && new Date(s.locked_until) > new Date() ? ' · مقفول مؤقتاً' : ''}</span></div>${s.active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('') : '<div class="empty">ما ضفت موظفين بعد</div>'}</div>
@@ -1129,7 +1129,7 @@ routes.team = async () => {
       busy(null, async () => { await API.removeMember(rid(), m.user_id); toast('انشال ✓', 'ok'); routes.team(); });
     });
     $('#cp').onclick = () => copy(link);
-    $('#qr').onclick = () => sheet(`<h3>دخول الموظفين</h3><div class="qr-box"><div class="qr">${qrSvg(link)}</div><span class="code-big">${esc(S.rest.code)}</span><p class="muted small center" style="margin:0">علّقه بالمطبخ أو المخزن. الموظف يصوّره، يختار اسمه ويكتب رمزه.</p></div>`);
+    $('#qr').onclick = () => sheet(`<h3>دخول الموظفين</h3><div class="qr-box"><div class="qr">${qrSvg(link)}</div><span class="code-big">${esc(S.rest.code)}</span><p class="muted small center" style="margin:0">علّقه بالمطبخ أو المخزن. الموظف يصوّره ويكتب رمزه بس.</p></div>`);
     $('#add') && ($('#add').onclick = () => staffForm());
     $$('[data-s]').forEach(b => b.onclick = () => staffForm(list.find(s => s.id === b.dataset.s)));
   } catch (e) { failBox(e); }
@@ -1150,7 +1150,7 @@ function staffForm(s = {}) {
     </form>`, el => {
     $('#sf', el).onsubmit = e => {
       e.preventDefault();
-      const name = $('#s-name').value.trim(), pin = $('#s-pin').value.trim();
+      const name = $('#s-name').value.trim(), pin = latin($('#s-pin').value).trim();
       const err = m => { $('#s-err').innerHTML = `<div class="err">${esc(m)}</div>`; };
       if (name.length < 2) return err('اكتب اسم الموظف');
       if ((isNew || pin) && !/^\d{4,6}$/.test(pin)) return err('الرمز لازم 4 إلى 6 أرقام');
@@ -1310,63 +1310,60 @@ async function printLabels(list) {
 }
 
 /* ================= وضع الموظف ================= */
-async function staffLogin(codeArg) {
-  let code = (codeArg || new URLSearchParams(location.search).get('r') || store.get('mk-code', '') || '').toUpperCase();
-  const drawCode = (err = '') => {
-    $('#app').innerHTML = `<div class="auth">
-      <a href="#/enter" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
-      <h1>دخول موظف</h1><p class="lead">اكتب كود المطعم (تلگاه عند المدير)</p>
-      <form class="stack" id="cf"><input class="input code-big center" id="code" maxlength="6" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="------" style="min-height:70px">
-      ${err ? `<div class="err">${esc(err)}</div>` : ''}<button class="btn block" id="c-go">التالي</button></form></div>`;
-    $('#cf').onsubmit = e => { e.preventDefault(); code = $('#code').value.trim().toUpperCase(); pickName(); };
+// كود المطعم ورمز الموظف بصفحة وحدة. الرمز هو اللي يعرفنا منو الموظف
+function staffLogin(codeArg) {
+  const saved = codeArg || new URLSearchParams(location.search).get('r') || store.get('mk-code', '') || '';
+  $('#app').innerHTML = `<div class="auth">
+    <a href="#/enter" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
+    <h1>دخول موظف</h1><p class="lead">المدير ينطيك الكود والرمز.</p>
+    <form class="stack" id="cf" novalidate autocomplete="off">
+      <label class="f">1. كود المطعم <small>(6 أحرف وأرقام إنگليزية)</small><input class="input code-big center" id="code" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${esc(saved.toUpperCase())}" placeholder="------"></label>
+      <label class="f">2. رمزك السري <small>(4 إلى 6 أرقام)</small><input class="input code-big center pin" id="pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></label>
+      <div id="c-err" role="alert"></div>
+      <button class="btn block" id="c-go">دخول</button>
+    </form>
+    <p class="muted small center" style="margin-top:18px">ما عندك كود؟ المدير يلگاه بـ <b>المزيد ← الموظفين</b>. نسيت رمزك؟ يحطلك رمز جديد من هناك.</p>
+    <p class="muted small center">إنت صاحب المطعم؟ <a href="#/login"><b>دخول المدير</b></a></p></div>`;
+  const inC = $('#code'), inP = $('#pin'), btn = $('#c-go');
+  const err = (m, el) => { $('#c-err').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; if (m && el) { el.focus(); el.select(); if (navigator.vibrate) navigator.vibrate(150); } };
+  inC.oninput = () => { inC.value = latin(inC.value).replace(/\s/g, '').toUpperCase(); err(''); };
+  inP.oninput = () => { inP.value = latin(inP.value).replace(/\D/g, ''); err(''); };
+  (inC.value ? inP : inC).focus();
+  const enter = r => {
+    S.staff = { token: r.token, sid: r.staff_id, name: r.name, role: r.role, restaurant: r.restaurant_name, code: r.code || inC.value };
+    sType = 'out'; sCat = ''; sQ = ''; // ما يرث اختيارات الموظف اللي قبله
+    store.set('mk-code', S.staff.code); store.set('mk-staff', S.staff); S.mode = 'staff'; API.unlisten();
+    const pi = store.get('mk-pending-item', null);
+    if (pi) { store.del('mk-pending-item'); return go('#/s/item/' + pi); }
+    go('#/s');
   };
-  const pickName = async () => {
-    if (code.length !== 6) return drawCode('الكود 6 أحرف');
+  const send = async (fn, b, t) => {
+    b.disabled = true; b.textContent = 'لحظة…'; err('');
     try {
-      const dir = await API.staffDirectory(code);
-      if (!dir.length) return drawCode('الكود غلط أو ماكو موظفين مضافين لهذا المطعم');
-      store.set('mk-code', code);
-      $('#app').innerHTML = `<div class="auth">
-        <button class="icon-btn" id="bk" aria-label="رجوع" style="margin-bottom:18px">${I.back}</button>
-        <h1>${esc(dir[0].restaurant_name)}</h1><p class="lead">اختار اسمك</p>
-        <div class="list">${dir.map(s => `<button class="row" data-id="${s.staff_id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.staff_name)}</b><span>${s.role === 'storekeeper' ? 'أمين مخزن' : 'موظف'}</span></div></button>`).join('')}</div></div>`;
-      $('#bk').onclick = () => drawCode();
-      $$('[data-id]').forEach(b => b.onclick = () => pinPad(dir.find(s => s.staff_id === b.dataset.id)));
-    } catch (e) { drawCode(e.message); }
+      const r = await fn();
+      if (!b.isConnected) return;
+      if (r.ok) return enter(r);
+      if (r.choose) return choose(r.choose, r.code);
+      if (r.field === 'code' && /^\d+$/.test(inC.value)) err('هذا مو كود المطعم. رمزك السري اكتبه بالخانة الثانية', inC);
+      else err(r.error, r.field === 'code' ? inC : inP);
+    } catch (e) { err(e.message); }
+    b.disabled = false; b.textContent = t;
   };
-  const pinPad = s => {
-    let pin = '';
-    $('#app').innerHTML = `<div class="auth">
-      <button class="icon-btn" id="bk" aria-label="رجوع" style="margin-bottom:18px">${I.back}</button>
-      <h1 class="center">${esc(s.staff_name)}</h1><p class="lead center">اكتب رمزك السري</p>
-      <div class="pin-dots" id="dots"></div><div id="perr" class="center" style="min-height:24px"></div>
-      <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="del" aria-label="مسح">⌫</button><button data-k="0">0</button><button data-k="ok" style="background:var(--accent);color:var(--accent-ink)" aria-label="دخول">✓</button></div></div>`;
-    const dots = () => { $('#dots').innerHTML = Array.from({ length: Math.max(4, pin.length) }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); };
-    dots();
-    $('#bk').onclick = pickName;
-    const submit = async () => {
-      if (pin.length < 4) { $('#perr').innerHTML = '<span style="color:var(--bad)">الرمز 4 أرقام على الأقل</span>'; return; }
-      $('#perr').innerHTML = '<span class="muted">لحظة…</span>';
-      try {
-        const r = await API.staffLogin(code, s.staff_id, pin);
-        if (!r.ok) { pin = ''; dots(); $('#perr').innerHTML = `<span style="color:var(--bad)">${esc(r.error)}</span>`; if (navigator.vibrate) navigator.vibrate(150); return; }
-        S.staff = { token: r.token, sid: r.staff_id, name: r.name, role: r.role, restaurant: r.restaurant_name, code };
-        sType = 'out'; sCat = ''; sQ = ''; // ما يرث اختيارات الموظف اللي قبله
-        store.set('mk-staff', S.staff); S.mode = 'staff'; API.unlisten();
-        const pi = store.get('mk-pending-item', null);
-        if (pi) { store.del('mk-pending-item'); return go('#/s/item/' + pi); }
-        go('#/s');
-      } catch (e) { pin = ''; dots(); $('#perr').innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
-    };
-    $$('[data-k]').forEach(b => b.onclick = () => {
-      const k = b.dataset.k;
-      if (k === 'del') pin = pin.slice(0, -1); else if (k === 'ok') return submit(); else if (pin.length < 6) pin += k;
-      dots(); $('#perr').innerHTML = '';
-      if (pin.length === 6) submit();
-    });
-    document.onkeydown = e => { if (S.mode === 'staff' || !$('#dots')) { document.onkeydown = null; return; } if (/^\d$/.test(e.key)) $(`[data-k="${e.key}"]`).click(); if (e.key === 'Backspace') $('[data-k=del]').click(); if (e.key === 'Enter') submit(); };
+  // موظفين إلهم نفس الرمز من قبل: يختار اسمه
+  const choose = (list, code) => sheet(`<h3>منو إنت؟</h3><div class="list">${list.map(s => `<button class="row" data-id="${s.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${I.user}</span><div class="main"><b>${esc(s.name)}</b></div></button>`).join('')}</div>`, el => {
+    btn.disabled = false; btn.textContent = 'دخول';
+    $$('[data-id]', el).forEach(b => b.onclick = () => { closeSheet(); send(async () => ({ ...await API.staffLogin(code, b.dataset.id, inP.value), code }), btn, 'دخول'); });
+  });
+  $('#cf').onsubmit = e => {
+    e.preventDefault();
+    const c = inC.value, p = inP.value;
+    if (!c) return err('اكتب كود المطعم. تاخذه من المدير', inC);
+    if (/[\u0600-\u06FF]/.test(c)) return err('الكود حروفه إنگليزية. غيّر لغة الكيبورد', inC);
+    if (/^\d{1,5}$/.test(c)) return err('هذا مو كود المطعم. رمزك السري اكتبه بالخانة الثانية', inC);
+    if (c.length !== 6) return err('كود المطعم 6 أحرف وأرقام', inC);
+    if (p.length < 4) return err('اكتب رمزك السري، 4 أرقام على الأقل', inP);
+    send(() => API.staffEnter(c, p), btn, 'دخول');
   };
-  if (code.length === 6) pickName(); else drawCode();
 }
 // السيرفر يمسح جهاز الموظف من الإشعارات ويه جلسته، فهنا ننسى حالته بس
 function staffLeft() { PH.clear(); store.del('mk-push-on-s-' + S.staff.sid); lastMove = null; }
