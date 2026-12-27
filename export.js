@@ -42,8 +42,10 @@
   }
   const width = rows => rows[0].map((_, c) => Math.min(40, Math.max(10, ...rows.slice(0, 200).map(r => (r[c] instanceof Date ? 17 : String(r[c] ?? '').length + 3)))));
 
-  // sheets: [{ name, rows: [[عناوين], [قيم]…] }]
+  // sheets: [{ name, rows: [[عناوين], [قيم]…] }]. الملف يطلع بلغة التطبيق
   function xlsx(sheets) {
+    const say = v => typeof v === 'string' && window.MKI18N ? window.MKI18N.tr(v) : v;
+    sheets = sheets.map(s => ({ name: say(s.name), rows: s.rows.map(r => r.map(say)) }));
     const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006';
     const used = new Set();
     const names = sheets.map(s => { const b = String(s.name).replace(/[\\/?*[\]:']/g, ' ').slice(0, 28) || 'ورقة'; let n = b, i = 2; while (used.has(n)) n = b + ' ' + i++; used.add(n); return n; });

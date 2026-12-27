@@ -58,7 +58,7 @@ window.MKBranches = function (ctx) {
       if (location.hash !== '#/' + k.p) return;
       $('#main').innerHTML = `<div class="stack">
         ${k.stores || others().length ? (canWrite() ? `<a class="btn block" href="#/${k.p}/new">+ نقل جديد</a>` : '') : '<div class="note">ماكو فرع ثاني شغال عندك. ضيفه من زر "إضافة مطعم أو فرع ثاني" بصفحة المزيد.</div>'}
-        <div class="list">${rows.map(t => { const out = t.from_id === rid(); return `<a class="row" href="#/${k.p}/${t.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${k.stores ? I.swap : I.truck}</span><div class="main"><b>${k.stores ? `من ${esc(t.from_name)} إلى ${esc(t.to_name)}` : out ? 'إلى ' + esc(t.to_name) : 'من ' + esc(t.from_name)}</b><span>${esc(names(t))}</span><span>${dateStr(t.created_at)} · ${esc(t.actor_name)}</span></div>
+        <div class="list">${rows.map(t => { const out = t.from_id === rid(); return `<a class="row" href="#/${k.p}/${t.id}"><span class="icon-btn" style="border:0;background:var(--bg)">${k.stores ? I.swap : I.truck}</span><div class="main"><b>${esc(MKI18N.tr(k.stores ? `من ${t.from_name} إلى ${t.to_name}` : out ? 'إلى ' + t.to_name : 'من ' + t.from_name, true))}</b><span>${esc(names(t))}</span><span>${dateStr(t.created_at)} · ${esc(t.actor_name)}</span></div>
           <div class="end"><b class="num">${money(t.total_iqd)}</b>${t.voided_at ? '<span class="pill bad">ملغي</span>' : k.stores ? '' : `<span class="pill ${out ? '' : 'ok'}">${out ? 'طلع' : 'وصل'}</span>`}</div></a>`; }).join('') || '<div class="empty">ماكو نقل بعد</div>'}</div></div>`;
     } catch (e) { failBox(e); }
   }

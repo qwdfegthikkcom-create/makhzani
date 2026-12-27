@@ -1,7 +1,8 @@
 /* مخزني — أساس الـService Worker المشترك بين تطبيق المطاعم (sw.js) ولوحة الإدارة (panel/sw.js): يشتغل بدون نت + يستقبل الإشعارات */
 // prefix: كاش هذا التطبيق بس، لأن الاثنين على نفس الموقع وما لازم واحد يمسح كاش الثاني. other: مجلد مو تابع لهذا التطبيق.
 // sums: بصمة كل ملف كود بهاي النسخة.
-self.makhzaniSW = ({ prefix, version, shell, other, sums = {} }) => {
+// dict: قاموس الكردي، حتى الإشعار يوصل بلغة التطبيق
+self.makhzaniSW = ({ prefix, version, shell, other, dict, sums = {} }) => {
   const CACHE = prefix + version, scope = self.registration.scope, SLOW = 1500;
   // ملفات الكود برقم النسخة، فما تتغير أبد وتطلع من الذاكرة مباشرة
   const versioned = f => /\.(js|css)$/.test(f) && !f.includes('vendor/') ? f + '?v=' + version : f;
@@ -53,20 +54,30 @@ self.makhzaniSW = ({ prefix, version, shell, other, sums = {} }) => {
     e.respondWith(Promise.race([net.catch(() => null), new Promise(r => setTimeout(r, SLOW, null))]).then(async r => r || await saved() || net));
   });
 
+  // الإشعار يجي بالعربي. إذا التطبيق بهذا الجهاز كردي نترجمه، وأي مشكلة بالقاموس يطلع بالعربي
+  async function local(d) {
+    try {
+      if (!dict || !await (await caches.open('mk-lang')).match('lang')) return 'ar';
+      const file = await (await (await caches.open(CACHE)).match(versioned(dict))).text();
+      self.MKI18N.words(JSON.parse(file.slice(file.indexOf('({') + 1, file.lastIndexOf('})') + 1)));
+      d.title = self.MKI18N.tr(d.title); d.body = self.MKI18N.tr(d.body);
+      return 'ckb';
+    } catch { return 'ar'; }
+  }
   self.addEventListener('push', e => {
     let d = {};
     try { d = e.data.json(); } catch { d = { title: 'مخزني', body: e.data ? e.data.text() : '' }; }
-    e.waitUntil(self.registration.showNotification(d.title || 'مخزني', {
+    e.waitUntil(local(d).then(lang => self.registration.showNotification(d.title || 'مخزني', {
       body: d.body || '',
       tag: d.tag,
       icon: 'icons/icon-192.png',
       badge: 'icons/badge-96.png',
-      dir: 'rtl', lang: 'ar',
+      dir: 'rtl', lang,
       renotify: !!d.tag, silent: false,
       requireInteraction: d.severity === 'danger',
       vibrate: d.severity === 'danger' ? [300, 120, 300, 120, 300] : [150],
       data: { url: d.url || './#/alerts' },
-    }).then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then(list => list.filter(c => mine(c.url)).forEach(c => c.postMessage({ type: 'push' }))));
+    })).then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then(list => list.filter(c => mine(c.url)).forEach(c => c.postMessage({ type: 'push' }))));
   });
 
   self.addEventListener('notificationclick', e => {

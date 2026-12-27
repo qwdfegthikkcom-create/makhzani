@@ -1,7 +1,7 @@
 /* مخزني — قراءة قائمة مواد من ملف Excel (xlsx) أو CSV، بدون مكتبات */
 (function () {
   'use strict';
-  const MAX_FILE = 5e6, MAX_XML = 4e7, MAX_ROWS = 3000, EXAMPLE = 'مثال';
+  const MAX_FILE = 5e6, MAX_XML = 4e7, MAX_ROWS = 3000, EXAMPLE = ['مثال', 'نموونە'];
   const err = m => { throw new Error(m); };
 
   /* ===== الأرقام والنصوص ===== */
@@ -10,7 +10,7 @@
   // 1,250 و ١٢٥٠ و 2.5 كلها أرقام. يرجع null للفارغ، و NaN للغلط
   function num(v) {
     if (typeof v === 'number') return Math.round(v * 1e6) / 1e6;
-    let s = digits(clean(v)).replace(/د\.ع\.?|دينار|دولار|iqd|usd|\$/gi, '').replace(/[٬\s]/g, '').replace(/٫/g, '.');
+    let s = digits(clean(v)).replace(/د\.ع\.?|دينار|دینار|دولار|دۆلار|iqd|usd|\$/gi, '').replace(/[٬\s]/g, '').replace(/٫/g, '.');
     if (!s || s === '-') return null;
     if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
     else if (/^-?\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
@@ -76,7 +76,7 @@
     const shared = [...tags(await get('xl/sharedStrings.xml'), 'si')].map(m => text(m[2] || ''));
     const shift = /<(?:\w+:)?workbookPr[^>]*date1904="(1|true)"/.test(book) ? 1462 : 0;
     for (const s of [...tags(book, 'sheet')].slice(0, 10)) {
-      const target = rels.get(attr(s[1], '(?:\\w+:)?id')) || ''; if (!target || attr(s[1], 'name') === EXAMPLE) continue;
+      const target = rels.get(attr(s[1], '(?:\\w+:)?id')) || ''; if (!target || EXAMPLE.includes(attr(s[1], 'name'))) continue;
       const xml = await get(target.startsWith('/') ? target.slice(1) : 'xl/' + target), rows = [];
       for (const r of tags(xml, 'row')) {
         const row = []; row.no = +attr(r[1] || '', 'r') || rows.length + 1; let next = 0;
@@ -116,14 +116,14 @@
 
   /* ===== الأعمدة ===== */
   const COLS = {
-    name: ['ماده', 'اسم ماده', 'اسم', 'صنف', 'اسم صنف', 'منتج', 'اسم منتج', 'item', 'item name', 'name', 'product', 'product name'],
-    category: ['قسم', 'تصنيف', 'فئه', 'مجموعه', 'نوع', 'category', 'group'],
-    unit: ['وحده', 'وحده قياس', 'unit', 'uom'],
-    qty: ['موجود', 'كميه', 'رصيد', 'عدد', 'مخزون', 'كميه موجوده', 'رصيد افتتاحي', 'رصيد حالي', 'qty', 'quantity', 'stock', 'balance', 'on hand'],
-    cost_price: ['سعر وحده', 'سعر', 'كلفه', 'تكلفه', 'كلفه وحده', 'سعر شراء', 'سعر كلفه', 'cost', 'price', 'unit cost', 'unit price'],
-    cost_currency: ['عمله', 'currency'],
-    min_qty: ['حد ادني', 'حد ادني للطلب', 'اقل كميه', 'min', 'min qty', 'minimum', 'reorder level'],
-    expiry_date: ['صلاحيه', 'تاريخ صلاحيه', 'انتهاء صلاحيه', 'تاريخ انتهاء', 'تاريخ انتهاء صلاحيه', 'اقرب صلاحيه', 'expiry', 'expiry date', 'exp', 'exp date'],
+    name: ['ماده', 'اسم ماده', 'اسم', 'صنف', 'اسم صنف', 'منتج', 'اسم منتج', 'item', 'item name', 'name', 'product', 'product name', 'کەرەستە', 'ناوی کەرەستە', 'ناو'],
+    category: ['قسم', 'تصنيف', 'فئه', 'مجموعه', 'نوع', 'category', 'group', 'بەش'],
+    unit: ['وحده', 'وحده قياس', 'unit', 'uom', 'یەکە'],
+    qty: ['موجود', 'كميه', 'رصيد', 'عدد', 'مخزون', 'كميه موجوده', 'رصيد افتتاحي', 'رصيد حالي', 'qty', 'quantity', 'stock', 'balance', 'on hand', 'بڕی بەردەست', 'بەردەست', 'بڕ'],
+    cost_price: ['سعر وحده', 'سعر', 'كلفه', 'تكلفه', 'كلفه وحده', 'سعر شراء', 'سعر كلفه', 'cost', 'price', 'unit cost', 'unit price', 'نرخی یەکە', 'نرخ'],
+    cost_currency: ['عمله', 'currency', 'دراو'],
+    min_qty: ['حد ادني', 'حد ادني للطلب', 'اقل كميه', 'min', 'min qty', 'minimum', 'reorder level', 'لانیکەم'],
+    expiry_date: ['صلاحيه', 'تاريخ صلاحيه', 'انتهاء صلاحيه', 'تاريخ انتهاء', 'تاريخ انتهاء صلاحيه', 'اقرب صلاحيه', 'expiry', 'expiry date', 'exp', 'exp date', 'بەرواری بەسەرچوون', 'نزیکترین بەسەرچوون', 'بەسەرچوون'],
   };
   const norm = s => clean(s).toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').map(w => w.replace(/^ال(?=..)/, '')).join(' ');
@@ -135,7 +135,10 @@
     }
     return map.name === undefined ? null : map;
   }
-  const TOTAL = new Set(['مجموع', 'اجمالي', 'مجموع كلي', 'total', 'grand total']);
+  const TOTAL = new Set(['مجموع', 'اجمالي', 'مجموع كلي', 'total', 'grand total', 'کۆی گشتی', 'کۆ']);
+
+  // الوحدات المكتوبة بالكردي تنحفظ مثل باقي التطبيق
+  const home = v => window.MKI18N ? window.MKI18N.un(v) : v;
 
   // يرجع { items, bad: [{ no, name, why }], cols } أو null إذا ماكو عمود لاسم المادة
   function parse({ rows, shift = 0 }) {
@@ -148,14 +151,14 @@
       if (!Object.keys(cols).some(k => clean(cell(k)))) continue;
       const name = clean(cell('name')), key = name.toLowerCase(), no = row.no;
       if (TOTAL.has(norm(name))) continue;
-      const it = { name, category: clean(cell('category')).slice(0, 30), unit: clean(cell('unit')).slice(0, 15) };
+      const it = { name, category: home(clean(cell('category')).slice(0, 30)), unit: home(clean(cell('unit')).slice(0, 15)) };
       let why = !name ? 'بدون اسم' : name.length > 60 ? 'الاسم أطول من 60 حرف' : seen.has(key) ? 'مكررة بالملف' : '';
       for (const [k, t] of [['qty', 'الكمية'], ['cost_price', 'السعر'], ['min_qty', 'الحد الأدنى']]) {
         const n = num(cell(k)); it[k] = n || 0;
         if (!why && n !== null && !(n >= 0 && n < 1e12)) why = `${t} غلط: ${clean(cell(k)).slice(0, 20)}`;
       }
       const cur = clean(cell('cost_currency')) + (typeof cell('cost_price') === 'string' ? cell('cost_price') : '');
-      it.cost_currency = /دولار|usd|\$/i.test(cur) ? 'USD' : 'IQD';
+      it.cost_currency = /دولار|دۆلار|usd|\$/i.test(cur) ? 'USD' : 'IQD';
       const raw = cell('expiry_date'), d = date(typeof raw === 'number' ? raw + shift : raw);
       if (!why && Number.isNaN(d)) why = `التاريخ غلط: ${clean(raw).slice(0, 20)}`;
       it.expiry_date = d || null;
@@ -182,7 +185,7 @@
   }
   const HEAD = ['المادة', 'القسم', 'الوحدة', 'الموجود', 'سعر الوحدة', 'العملة', 'الحد الأدنى', 'تاريخ الصلاحية'];
   const template = () => window.MKExport.xlsx([{ name: 'المواد', rows: [HEAD] },
-    { name: EXAMPLE, rows: [HEAD, ['رز عنبر', 'مواد جافة', 'كيلو', 50, 2500, 'دينار', 10, null], ['حليب', 'ألبان', 'لتر', 24, 1500, 'دينار', 6, window.MKExport.day(`${new Date().getFullYear() + 1}-03-01`)], ['بن', 'قهوة', 'كيلو', 5, 12, 'دولار', 2, null]] }]);
+    { name: EXAMPLE[0], rows: [HEAD, ['رز عنبر', 'مواد جافة', 'كيلو', 50, 2500, 'دينار', 10, null], ['حليب', 'ألبان', 'لتر', 24, 1500, 'دينار', 6, window.MKExport.day(`${new Date().getFullYear() + 1}-03-01`)], ['بن', 'قهوة', 'كيلو', 5, 12, 'دولار', 2, null]] }]);
 
   window.MKImport = { read, template };
 })();

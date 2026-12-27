@@ -28,7 +28,7 @@ window.MKChat = function ({ $, $$, esc, uuid, toast, busy }) {
         // الاسم يطلع مرة وحدة لكل واحد: الطرف الثاني، أو مدير ثاني من نفس المطعم
         const name = !m.me && m.name + m.admin !== who ? `<b class="who">${esc(m.name)}</b>` : '';
         day = d; who = m.name + m.admin;
-        return `${sep}<div class="msg ${mine(m) ? 'u' : 'a'}">${name}${esc(m.body)}<span class="at">${timeOf(m.at)}${m === readTo ? ' · انقرت' : mine(m) && m.read === false ? ' · بعدها ما انقرت' : ''}</span></div>`;
+        return `${sep}<div class="msg ${mine(m) ? 'u' : 'a'}">${name}<span data-raw>${esc(m.body)}</span><span class="at">${timeOf(m.at)}${m === readTo ? ' · انقرت' : mine(m) && m.read === false ? ' · بعدها ما انقرت' : ''}</span></div>`;
       }).join('') || `<div class="card empty">${empty}</div>`);
       $('#co', box) && ($('#co', box).onclick = older);
       $('#cq', box)?.classList.toggle('hide', !!$('#cx', box)?.value);

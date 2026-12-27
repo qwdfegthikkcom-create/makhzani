@@ -52,7 +52,7 @@ function saveFile(name, blob) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   toast('نزل الملف: ' + name, 'ok');
 }
-const fileName = t => `${t} - ${S.rest.name} - ${isoDay()}.xlsx`.replace(/[\\/:*?"<>|]/g, ' ');
+const fileName = t => `${MKI18N.tr(t)} - ${S.rest.name} - ${isoDay()}.xlsx`.replace(/[\\/:*?"<>|]/g, ' ');
 const moveSheetRows = list => [['التاريخ', 'المادة', 'النوع', 'الكمية', 'الوحدة', 'كلفة الوحدة (د.ع)', 'القيمة (د.ع)', 'السبب', 'ملاحظة', 'منو سجّلها', 'الحالة'],
   ...list.map(m => [new Date(m.created_at), m.items?.name, moveName(m), +m.qty, m.items?.unit, +m.cost_iqd, Math.round(+m.qty * m.cost_iqd), m.reason, m.note, m.actor_name, m.reversed_by ? 'ملغية' : ''])];
 const stockRows = () => [['المادة', 'المخزن', 'القسم', 'الموجود', 'الوحدة', 'الحد الأدنى', 'سعر الوحدة', 'العملة', 'القيمة (د.ع)', 'أقرب صلاحية'],
@@ -123,7 +123,7 @@ const itemCost = it => (it?.cost_currency === 'USD' ? (+it.cost_price) * (+S.res
 /* ================= عناصر عامة ================= */
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('انتسخ ✓', 'ok'); }
-  catch { prompt('انسخ:', text); }
+  catch { prompt(MKI18N.tr('انسخ:'), text); }
 }
 
 /* ================= الموجّه ================= */
@@ -199,14 +199,15 @@ function welcome() {
     <div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>
     <div class="welcome-art">
       <h1>كل شي يطلع من مخزنك، يوصلك</h1>
-      <div class="notif"><span>🚨</span><div><b>سحب: لحم غنم</b>علي سحب 4 كيلو لحم غنم (مطبخ) — كمية كبيرة</div></div>
-      <div class="notif"><span>📉</span><div><b>قرب يخلص: زيت</b>باقي 3 لتر — وقت الطلب من المورد</div></div>
+      <div class="notif" data-eg><span>🚨</span><div><b>سحب: لحم غنم</b>علي سحب 4 كيلو لحم غنم (مطبخ) — كمية كبيرة</div></div>
+      <div class="notif" data-eg><span>📉</span><div><b>قرب يخلص: زيت</b>باقي 3 لتر — وقت الطلب من المورد</div></div>
     </div>
     <div class="stack">
       <a class="choice" href="#/login"><div class="ic" style="background:var(--accent);color:var(--accent-ink)">${I.shield}</div><div><b>دخول المدير / صاحب المطعم</b><span>إدارة المخزن والتنبيهات والتقارير</span></div></a>
       <a class="choice" href="#/staff-login"><div class="ic" style="background:var(--brand);color:var(--brand-ink)">${I.user}</div><div><b>دخول موظف</b><span>بكود المطعم والرمز السري</span></div></a>
     </div>
     <p class="muted small center" style="margin-top:22px">جديد؟ <a href="#/signup"><b>سجّل مطعمك وجرّبه 5 أيام مجاناً</b></a></p>
+    <p class="center" style="margin:14px 0 0">${MKI18N.button()}</p>
     <p class="muted small center" style="margin:10px 0 0"><a href="#/about">شنو هو مخزني؟</a> · <a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></p>
   </div>`;
 }
@@ -746,8 +747,8 @@ async function itemForm(it = {}, after) {
     <form class="stack" id="itf" novalidate>
       <label class="f">اسم المادة<input class="input" id="i-name" required maxlength="60" value="${esc(it.name || '')}"></label>
       <div class="row2">
-        <label class="f">القسم<input class="input" id="i-cat" list="cats" maxlength="30" value="${esc(it.category || '')}"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
-        <label class="f">الوحدة<input class="input" id="i-unit" list="units" maxlength="15" value="${esc(it.unit || 'كيلو')}"><datalist id="units">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist></label>
+        <label class="f">القسم<input class="input" id="i-cat" list="cats" maxlength="30" value="${esc(MKI18N.val(it.category || ''))}"><datalist id="cats">${cats.map(c => `<option value="${esc(MKI18N.val(c))}">`).join('')}</datalist></label>
+        <label class="f">الوحدة<input class="input" id="i-unit" list="units" maxlength="15" value="${esc(MKI18N.val(it.unit || 'كيلو'))}"><datalist id="units">${UNITS.map(u => `<option value="${MKI18N.val(u)}">`).join('')}</datalist></label>
       </div>
       <label class="f">المخزن<select class="input" id="i-store">${STORES.map((_, i) => `<option value="${i + 1}" ${here === i + 1 ? 'selected' : ''}>${esc(storeName(i + 1))}</option>`).join('')}</select></label>
       ${isNew && !after ? '<label class="f">الكمية الموجودة هسه<input class="input" id="i-open" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>' : ''}
@@ -773,7 +774,7 @@ async function itemForm(it = {}, after) {
       if (!name) { $('#i-err').innerHTML = '<div class="err">اكتب اسم المادة</div>'; return; }
       busy(btn, async () => {
         const to = +$('#i-store').value, saved = await API.saveItem(rid(), {
-          id: it.id, name, category: $('#i-cat').value.trim(), unit: $('#i-unit').value.trim(), store: to,
+          id: it.id, name, category: MKI18N.un($('#i-cat').value.trim()), unit: MKI18N.un($('#i-unit').value.trim()), store: to,
           cost_price: $('#i-cost').value, cost_currency: $('#i-cur').value, min_qty: $('#i-min').value,
           alert_qty: $('#i-alert').value, supplier_id: $('#i-sup') ? $('#i-sup').value : it.supplier_id, is_critical: $('#i-crit').checked,
           archived: $('#i-arch')?.checked, barcode: it.barcode,
@@ -801,7 +802,7 @@ routes.import = async arg => {
       <button class="btn ghost" id="im-tpl">تنزيل النموذج</button></div>
     <div class="card stack"><h2 style="font-size:17px">2. اختار المخزن والملف</h2><label class="f">المواد تنضاف إلى<select class="input" id="im-st">${STORES.map((_, i) => `<option value="${i + 1}" ${to === i + 1 ? 'selected' : ''}>${esc(storeName(i + 1))}</option>`).join('')}</select></label><label class="f">ملف Excel (xlsx) أو CSV<input class="input" style="padding-top:11px" id="im-f" type="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
     <div id="im-out" aria-live="polite"></div></div>`;
-  $('#im-tpl').onclick = () => saveFile('نموذج مواد مخزني.xlsx', window.MKImport.template());
+  $('#im-tpl').onclick = () => saveFile(MKI18N.tr('نموذج مواد مخزني') + '.xlsx', window.MKImport.template());
   let got = null;
   $('#im-st').onchange = e => { to = +e.target.value; if (got) importPreview(got, $('#im-out'), to); };
   $('#im-f').onchange = async e => {
@@ -1029,7 +1030,7 @@ routes.log = async () => {
       $('#main').innerHTML = `<div class="stack">
         ${rangeBar(logF, true)}
         <div class="chips">${[['', 'كل الحركات'], ['out', 'سحب'], ['in', 'استلام'], ['waste', 'تالف'], ['adjust', 'جرد وتصحيح']].map(([k, t]) => `<button class="chip ${logF.type === k ? 'on' : ''}" data-ty="${k}">${t}</button>`).join('')}</div>
-        ${logPeople.size > 1 ? `<select class="input" id="who" aria-label="الشخص"><option value="">كل الأشخاص</option>${[...logPeople].map(p => `<option ${logF.who === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
+        ${logPeople.size > 1 ? `<select class="input" id="who" aria-label="الشخص"><option value="">كل الأشخاص</option>${[...logPeople].map(p => `<option value="${esc(p)}" ${logF.who === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
         <div class="banner"><span class="small muted">${more ? 'آخر ' : ''}${moves.length} حركة</span>${moves.length ? '<button class="btn ghost sm" id="xl">تنزيل Excel</button>' : ''}</div>
         <div class="list">${moves.length ? moves.map(m => moveRow(m, true)).join('') : '<div class="empty">ماكو حركات بهاي الفترة</div>'}</div>
         ${more ? '<button class="btn ghost block" id="mr">عرض المزيد</button>' : ''}
@@ -1073,9 +1074,10 @@ routes.more = () => {
   <a class="row card" href="#/chat"><span class="icon-btn flat">${I.chat}</span><div class="main"><b>راسل الإدارة</b><span>عندك سؤال أو مشكلة؟ اكتبلنا ونجاوبك هنا</span></div><span class="pill warn hide" id="m-chat">رسالة جديدة</span></a>`}
   ${G.groups()}</div>
   ${S.rests.length > 1 ? `<div class="section-h"><h2>مطاعمي</h2><a href="#/branches"><b>قارن بينهم</b></a></div><div class="list">${S.rests.map(r => `<button class="row" data-rest="${r.id}"><div class="main"><b>${esc(r.name)}</b><span>كود ${esc(r.code)}</span></div>${r.id === rid() ? '<span class="pill ok">الحالي</span>' : r.is_active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('')}</div>` : ''}
-  ${S.demo ? '<div class="stack" style="margin-top:16px"><a class="btn block" href="#/signup">سجّل مطعمك</a><a class="btn ghost block" href="#/about">طلعني من المثال</a></div>' : `<div class="stack" style="margin-top:16px">
+  ${S.demo ? '<div class="stack" style="margin-top:16px"><a class="btn block" href="#/signup">سجّل مطعمك</a><a class="btn ghost block" href="#/about">طلعني من المثال</a>' + MKI18N.button('btn ghost block') + '</div>' : `<div class="stack" style="margin-top:16px">
     <button class="btn ghost block" id="newrest">${I.plus} إضافة مطعم أو فرع ثاني</button>
     <button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button>
+    ${MKI18N.button('btn ghost block')}
     <a class="small muted center" href="#/account" style="padding:10px">حذف حسابي</a>
   </div>`}`, { title: 'المزيد' });
   G.bindGroups();
@@ -1385,7 +1387,8 @@ function staffLogin(codeArg) {
       <button class="btn block" id="c-go">دخول</button>
     </form>
     <p class="muted small center" style="margin-top:18px">ما عندك كود؟ المدير يلگاه بـ <b>المزيد ← الموظفين</b>. نسيت رمزك؟ يحطلك رمز جديد من هناك.</p>
-    <p class="muted small center">إنت صاحب المطعم؟ <a href="#/login"><b>دخول المدير</b></a></p></div>`;
+    <p class="muted small center">إنت صاحب المطعم؟ <a href="#/login"><b>دخول المدير</b></a></p>
+    <p class="center">${MKI18N.button()}</p></div>`;
   const inC = $('#code'), inP = $('#pin'), btn = $('#c-go');
   const err = (m, el) => { $('#c-err').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; if (m && el) { el.focus(); el.select(); if (navigator.vibrate) navigator.vibrate(150); } };
   inC.oninput = () => { inC.value = latin(inC.value).replace(/\s/g, '').toUpperCase(); err(''); };
@@ -1462,7 +1465,7 @@ async function staffHome(args) {
     <header class="topbar"><div class="logo-mark">م</div><div class="title"><b>${esc(S.staff.restaurant)}</b><span>${esc(S.staff.name)} · ${roleIn ? 'أمين مخزن' : 'موظف'}</span></div>
       <button class="icon-btn" id="recent" aria-label="حركاتي">${I.log}</button><button class="icon-btn" id="lo" aria-label="خروج">${I.logout}</button></header>
     <div id="qbar"></div>
-    <main id="main"><div class="empty">لحظة…</div></main></div>`;
+    <main id="main"><div class="empty">لحظة…</div></main><p class="center">${MKI18N.button()}</p></div>`;
   $('#lo').onclick = async () => {
     await flushQueue();
     if (!S.staff) return;
@@ -1585,7 +1588,7 @@ function qtySheet(it, init) {
     };
   });
 }
-const mText = m => m.type === 'count' ? m.name : m.type === 'sale' ? `${m.waste ? 'أكل خربان' : 'بيع'} ${m.name}` : m.type === 'ask' ? `طلب ${m.name}` : `${typeName(m.type)} ${fmt(m.qty)} ${m.unit} ${m.name}${m.type === 'shift' ? ' إلى ' + m.where : ''}`;
+const mText = m => m.type === 'count' ? m.name : m.type === 'sale' ? `${m.waste ? 'أكل خربان' : 'بيع'} ${m.name}` : m.type === 'ask' ? MKI18N.tr(`طلب ${m.name}`, true) : `${typeName(m.type)} ${fmt(m.qty)} ${m.unit} ${m.name}${m.type === 'shift' ? ' إلى ' + m.where : ''}`;
 const lateNote = (m, late) => late ? 'انسجلت بدون إنترنت ' + dateStr(m.at) : m.note;
 const sendMove = (token, m, late) => m.type === 'shift' ? API.staffStoreMove(token, m, lateNote(m, late)) : m.type === 'sale' ? API.staffSale(token, m, late) : m.type === 'ask' ? API.staffRequest(token, m) : m.type === 'count' ? API.staffCount(token, m) : API.staffMove(token, { ...m, note: lateNote(m, late) });
 // ترسل الحركة أو تحفظها إذا ماكو نت. ترجع sent أو asked (صارت طلب موافقة) أو busy أو offline، وترمي الخطأ إذا السيرفر رفضها
@@ -1759,6 +1762,7 @@ function offline(e) {
   $('#of-go').onclick = () => location.reload();
 }
 async function boot() {
+  await MKI18N.ready; // الكردي: القاموس يوصل قبل أول رسم
   if ('serviceWorker' in navigator) swReady().catch(() => {});
   const qInv = new URLSearchParams(location.search).get('invite');
   if (qInv) { store.set('mk-invite', qInv.toUpperCase()); history.replaceState(null, '', location.pathname + '#/signup'); }

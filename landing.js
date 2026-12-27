@@ -9,10 +9,10 @@ window.MKLanding = function (ctx) {
 
   // الصور مرسومة هنا مو لقطات شاشة: كل صورة تگول شي واحد، وبخط كبير ينقرا من الموبايل
   const pic = (cls, alt, html) => `<div class="${cls}" role="img" aria-label="${alt}"><div aria-hidden="true">${html}</div></div>`;
-  const NOTIF = `<div class="land-notif"><div class="logo-mark">م</div><div><b>سحب: لحم غنم</b>علي سحب 4 كيلو</div></div>`;
+  const NOTIF = `<div class="land-notif" data-eg><div class="logo-mark">م</div><div><b>سحب: لحم غنم</b>علي سحب 4 كيلو</div></div>`;
   const PARTS = [
     ['الموظف يكتب شكد سحب', 'من موبايله، وبرمز سري. يختار المادة ويكتب الكمية ويأكد.', 'شاشة الموظف: سحب 4 كيلو لحم غنم',
-      '<b class="t">سحب: لحم غنم</b><div class="q"><b class="num">4</b> كيلو</div><span class="btn block">تأكيد سحب</span>'],
+      '<b class="t" data-eg>سحب: لحم غنم</b><div class="q"><b class="num">4</b> كيلو</div><span class="btn block">تأكيد سحب</span>'],
     ['وإنت تعرف ربحك الصافي', 'البيع، ناقص كلفة الأكل، ناقص المصاريف. رقم واحد واضح لكل شهر.', 'شاشة الربح الصافي: البيع ناقص كلفة الأكل والمصاريف',
       `<span class="t">ربحك هذا الشهر</span><b class="p num">${money(1250000)}</b>${[['البيع', 9000000], ['كلفة الأكل', -4500000], ['الإيجار والرواتب', -3250000]].map(([k, v]) => `<div class="r"><span>${k}</span><b class="num">${money(v)}</b></div>`).join('')}`],
   ];
@@ -30,7 +30,7 @@ window.MKLanding = function (ctx) {
   function page() {
     const cta = (cls = '') => `<a class="btn ${cls}" data-cta href="#/signup">جرّبه 5 أيام مجاناً</a>`;
     $('#app').innerHTML = `<div class="land">
-      <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div><a class="btn ${known() ? '' : 'ghost '}sm" href="#/enter">دخول</a></header>
+      <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div><div class="land-in">${MKI18N.button()}<a class="btn ${known() ? '' : 'ghost '}sm" href="#/enter">دخول</a></div></header>
       <section class="land-hero"><div>
         <div id="l-inv"></div>
         <h1>كل شي يطلع من مخزنك، يوصلك</h1>

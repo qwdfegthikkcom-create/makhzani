@@ -87,7 +87,7 @@
     }
 
     async function form(st) {
-      shell('more', '<div class="empty">لحظة…</div>', { back: '#/count', title: 'جرد ' + storeName(st) });
+      shell('more', '<div class="empty">لحظة…</div>', { back: '#/count', title: MKI18N.tr('جرد ' + storeName(st), true) });
       try {
         const [forgot] = await Promise.all([unsold(), loadItems(true)]);
         if (location.hash !== '#/count/s' + st) return; // المستخدم طلع قبل ما تكمل

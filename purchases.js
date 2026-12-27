@@ -310,7 +310,7 @@ window.MKPurchases = function (ctx) {
         $$('[data-o]').forEach(e => e.oninput = () => { order[e.dataset.o] = e.value; $(`[data-oc="${e.dataset.o}"]`).textContent = money((+e.value || 0) * itemCost(items.find(i => i.id === e.dataset.o))); });
         $('#o-add').onchange = e => { const it = items.find(i => i.id === e.target.value); if (it) { order[it.id] = suggest(it); draw(); } };
         const picked = g => g.list.filter(i => +order[i.id] > 0);
-        const text = g => `طلب من ${S.rest.name}\n${dayText(isoDay())}\n\n${picked(g).map((i, n) => `${n + 1}. ${i.name}: ${fmt(order[i.id])} ${i.unit}`).join('\n')}`;
+        const text = g => MKI18N.tr(`طلب من ${S.rest.name}\n${dayText(isoDay())}\n\n${picked(g).map((i, n) => `${n + 1}. ${i.name}: ${fmt(order[i.id])} ${i.unit}`).join('\n')}`);
         const guard = (g, fn) => picked(g).length ? fn() : toast('اكتب كمية لمادة وحدة على الأقل', 'danger');
         $$('[data-wa]').forEach(b => b.onclick = () => { const g = sorted[+b.dataset.wa]; guard(g, () => window.open(waLink(g.s?.phone, text(g)), '_blank', 'noopener')); });
         $$('[data-cp]').forEach(b => b.onclick = () => { const g = sorted[+b.dataset.cp]; guard(g, () => copy(text(g))); });

@@ -85,7 +85,7 @@ window.MKPay = function (ctx) {
         <h2>حوّل المبلغ</h2>
         ${b ? `<div class="card stack">
           <div class="banner"><span class="muted">المبلغ</span><b class="num" id="p-amt" style="font-size:19px"></b></div>
-          <div class="banner"><span><span class="muted">على ${esc(b.method)}</span><br><b class="num" dir="ltr" style="font-size:18px;overflow-wrap:anywhere">${esc(b.account)}</b></span><button type="button" class="btn ghost sm" id="pay-copy">نسخ الرقم</button></div>
+          <div class="banner"><span><span class="muted">${esc(MKI18N.tr('على ' + b.method, true))}</span><br><b class="num" dir="ltr" style="font-size:18px;overflow-wrap:anywhere">${esc(b.account)}</b></span><button type="button" class="btn ghost sm" id="pay-copy">نسخ الرقم</button></div>
           ${b.qr ? `<div class="qr-box"><div class="qr">${qrSvg(b.qr)}</div><p class="small muted center" style="margin:0">امسح الرمز بتطبيق الدفع. إذا التطبيق بنفس الموبايل، احفظ صورة الرمز واختارها من ماسح التطبيق.</p>
             <div class="row2" style="width:100%"><button type="button" class="btn ghost sm" id="pay-qc">نسخ الرمز</button><button type="button" class="btn ghost sm" id="pay-qr">حفظ صورة الرمز</button></div></div>` : ''}</div>`
         : `<div class="card stack"><p style="margin:0">السعر ورقم التحويل نرسلهم إلك واتساب.</p><a class="btn ghost block" target="_blank" rel="noopener" href="${wa(`هلا، أريد أشترك بمخزني لمطعم ${r.name} (${r.code})`)}">اطلبهم واتساب</a></div>`}

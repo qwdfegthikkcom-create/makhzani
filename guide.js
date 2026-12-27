@@ -169,7 +169,7 @@
         </div>` : ''}
         <div class="note">بأي صفحة، اضغط <b class="help-mini">؟</b> فوگ ويطلعلك شرحها.</div>
         <div class="section-h" style="margin:4px 0 0"><h2>أسئلة تتكرر</h2></div>
-        <div class="list">${FAQ.filter(x => !x[2] || on(x[2])).map(([q, a]) => `<details class="fold"><summary><b>${q}</b></summary><p>${shown([].concat(a)).join(' ')}</p></details>`).join('')}</div>
+        <div class="list">${FAQ.filter(x => !x[2] || on(x[2])).map(([q, a]) => `<details class="fold"><summary><b>${q}</b></summary><p>${shown([].concat(a)).map(t => `<span>${t}</span>`).join(' ')}</p></details>`).join('')}</div>
         ${on('chat') ? '<a class="btn block" href="#/chat">ما لگيت جوابك؟ راسل الإدارة</a>' : ''}
         <a class="btn ghost block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, `هلا، أحتاج مساعدة بمخزني. مطعم ${S.rest.name} (كود ${S.rest.code})`)}">${on('chat') ? 'أو واتساب' : 'ما لگيت جوابك؟ راسلنا واتساب'}</a>
       </div>`, { back: '#/more', title: 'شلون أشتغل؟' });

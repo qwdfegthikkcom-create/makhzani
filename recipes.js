@@ -143,9 +143,9 @@
           return bad + (itemCost(it) > 0 ? '' : `<button type="button" class="btn ghost sm" data-price="${i}">سعر ${esc(it.name)} مو مكتوب. اكتبه</button>`) + pack;
         };
         const unitCell = (l, it, i) => {
-          if (!it) return `<input class="input" data-unit="${i}" list="r-us" maxlength="15" placeholder="الوحدة" autocomplete="off" enterkeyhint="next" value="${esc(l.unit)}" aria-label="الوحدة">`;
+          if (!it) return `<input class="input" data-unit="${i}" list="r-us" maxlength="15" placeholder="الوحدة" autocomplete="off" enterkeyhint="next" value="${esc(MKI18N.val(l.unit))}" aria-label="الوحدة">`;
           const units = unitsOf(it); if (!units.includes(l.unit)) units.push(l.unit);
-          return `<select class="input" data-unit="${i}" aria-label="وحدة ${esc(it.name)}">${units.map(u => `<option ${u === l.unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>`;
+          return `<select class="input" data-unit="${i}" aria-label="وحدة ${esc(it.name)}">${units.map(u => `<option value="${esc(u)}" ${u === l.unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>`;
         };
         const costCell = (l, it, i) => it ? `<b class="num" data-lc="${i}"></b>` : `<input class="input num" data-cost="${i}" type="number" inputmode="numeric" min="0" step="any" placeholder="سعرها" enterkeyhint="next" value="${esc(l.cost)}" aria-label="سعر الكمية بالدينار">`;
         const line = (l, i) => {
@@ -164,7 +164,7 @@
         const hints = i => { $(`[data-hc="${i}"]`).innerHTML = hint(d.lines[i], itemOf(d.lines[i]), i); bindHints(i); };
         const bindCells = i => {
           const l = d.lines[i], u = $(`[data-unit="${i}"]`), c = $(`[data-cost="${i}"]`);
-          if (u.tagName === 'SELECT') u.onchange = () => { l.unit = u.value; hints(i); totals(); }; else u.oninput = () => { l.unit = u.value; totals(); };
+          if (u.tagName === 'SELECT') u.onchange = () => { l.unit = u.value; hints(i); totals(); }; else u.oninput = () => { l.unit = MKI18N.un(u.value); totals(); };
           if (c) c.oninput = () => { l.cost = c.value; totals(); };
         };
         const bindHints = i => {
@@ -187,7 +187,7 @@
               <label class="f">المقادير تكفي كم صحن؟<input class="input num" id="r-p" type="number" inputmode="decimal" min="0" step="any" value="${esc(d.portions)}"></label></div>
             <div class="section-h" style="margin:8px 0 0"><h2>المكونات</h2></div>
             ${ro ? '' : '<p class="small muted" style="margin:-6px 0 0">اكتب اسم كل مكون بإيدك. إذا نفسه موجود بمخزنك ينربط وياه، فتنحسب كلفته وتنقص كميته لما تبيع.</p>'}
-            <datalist id="r-ns">${items.map(x => `<option value="${esc(x.label)}">`).join('')}</datalist><datalist id="r-us">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist>
+            <datalist id="r-ns">${items.map(x => `<option value="${esc(x.label)}">`).join('')}</datalist><datalist id="r-us">${UNITS.map(u => `<option value="${MKI18N.val(u)}">`).join('')}</datalist>
             ${d.lines.map(line).join('')}
             ${ro ? '' : '<button type="button" class="btn ghost block" id="r-add">+ مكون ثاني</button>'}
             <label class="f">طريقة التحضير <small>(اختياري)</small><textarea class="input" id="r-note" rows="4" maxlength="2000">${esc(d.note)}</textarea></label>
@@ -259,7 +259,7 @@
       if (it.pack_unit && !list.includes(it.pack_unit)) list.push(it.pack_unit);
       sheet(`<h3>${esc(it.name)}: شكد بال${esc(it.unit)} الواحد؟</h3><p class="muted" style="margin-top:-4px">مثلاً كيس الخبز بيه 6 قطعة، وعلبة الجبن بيها 500 غرام.</p>
         <form class="stack" id="pkf" novalidate><div class="row2"><label class="f">العدد<input class="input num" id="pk-q" type="number" inputmode="decimal" min="0" step="any" value="${it.pack_qty ? +it.pack_qty : ''}"></label>
-          <label class="f">الوحدة<select class="input" id="pk-u">${list.map(u => `<option ${u === it.pack_unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label></div>
+          <label class="f">الوحدة<select class="input" id="pk-u">${list.map(u => `<option value="${esc(u)}" ${u === it.pack_unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label></div>
           <button class="btn block" id="pk-go">حفظ</button></form>`, el => {
         $('#pkf', el).onsubmit = e => {
           e.preventDefault();

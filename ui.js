@@ -261,7 +261,7 @@ function installSheet(name) {
       $('#in-x', el).onclick = closeSheet;
       $('#in-copy', el).onclick = async () => {
         const ref = !inPanel && store.get('mk-ref', ''), url = location.origin + location.pathname + (ref ? '?i=' + ref : '');
-        try { await navigator.clipboard.writeText(url); toast('انتسخ الرابط ✓', 'ok'); } catch { prompt('انسخ الرابط:', url); }
+        try { await navigator.clipboard.writeText(url); toast('انتسخ الرابط ✓', 'ok'); } catch { prompt((window.MKI18N?.tr || String)('انسخ الرابط:'), url); }
       };
     });
   }

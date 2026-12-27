@@ -59,7 +59,7 @@
       let once = !!x?.spent_on;
       sheet(`<h3>${x ? 'تعديل ' + esc(x.name) : 'مصروف جديد'}</h3><form class="stack" id="xf" novalidate>
           ${x ? '' : `<div class="seg"><button type="button" class="on" data-o="0">كل شهر</button><button type="button" data-o="1">مرة وحدة</button></div>
-          <div class="chips" style="flex-wrap:wrap">${['الإيجار', 'الرواتب', 'الكهرباء', 'المولدة', 'الغاز', 'الماي', 'الإنترنت', 'الضريبة', 'صيانة'].map(n => `<button type="button" class="chip" data-nm="${n}">${n}</button>`).join('')}</div>`}
+          <div class="chips" style="flex-wrap:wrap">${['الإيجار', 'الرواتب', 'الكهرباء', 'المولدة', 'الغاز', 'الماي', 'الإنترنت', 'الضريبة', 'صيانة'].map(n => `<button type="button" class="chip" data-nm="${MKI18N.tr(n)}">${n}</button>`).join('')}</div>`}
           <label class="f">الاسم<input class="input" id="x-n" maxlength="60" value="${esc(x?.name || '')}"></label>
           <label class="f"><span>المبلغ بالدينار <small id="x-h"></small></span><input class="input num" id="x-a" type="number" inputmode="numeric" min="0" step="any" value="${x ? +x.amount : ''}"></label>
           <label class="f" id="x-dl">التاريخ<input class="input" id="x-d" type="date" value="${x?.spent_on || last}" min="2020-01-01" max="${isoDay()}"></label>
