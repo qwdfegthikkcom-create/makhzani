@@ -18,7 +18,24 @@ window.MKLanding = function (ctx) {
   ];
   const IDEA = [['بدون مخزني', 'x', ['ما تدري منو أخذ المادة وشكد', 'المادة تخلص وقت الزحمة', 'الناقص تكتشفه متأخر']],
     ['ويه مخزني', 'check', ['كل سحب مكتوب باسم الموظف ووقته', 'يوصلك تنبيه قبل ما تخلص', 'الجرد يكشفلك الناقص وقيمته']]];
-  const MORE = ['3 مخازن، وكل واحد يتحمل آلاف المواد', 'جرد أسبوعي أو نصف شهري أو شهري', 'تنبيه قبل ما تخلص المادة', 'كلفة وربح كل أكلة', 'المبيعات والمصاريف', 'ديون الموردين والفواتير', 'قائمة طلب تندز بالواتساب', 'المطبخ يطلب وإنت توافق', 'تواريخ الصلاحية', 'هدر الأكل', 'أكثر من فرع بحساب واحد', 'تقارير Excel وطباعة', 'السحب ينحفظ حتى بدون نت', 'مراسلة الدعم من التطبيق'];
+  // شرح بالصور: العنوان، الكلام، وصف الصورة، الصورة. data-eg حتى أسماء المثال ما تختلط بأسماء المطعم الحقيقية
+  const line = (ic, name, end, cls = '') => `<div class="ln ${cls}"><span>${ic}</span><b data-eg>${name}</b>${end}</div>`;
+  const tag = t => `<i data-eg>${t}</i>`;
+  const SHOW = [
+    ['3 مخازن بحساب واحد', 'سمّيهم مثل ما تريد، وضيف موادك بنفسك. كل مخزن يتحمل آلاف المواد.', 'ثلاث مخازن: المواد الجافة والثلاجة والمطبخ',
+      ['المواد الجافة', 'الثلاجة', 'المطبخ'].map((t, i) => line(I.box, t, `<em class="num">${i + 1}</em>`)).join('')],
+    ['انقل من مخزن لمخزن', 'اكتب الكمية بس. تنقص من الأول وتنضاف للثاني بنفس اللحظة.', 'نقل 5 كيلو رز من المواد الجافة إلى المطبخ',
+      `${line(I.box, 'المواد الجافة', '<em class="num minus">−5</em>')}<div class="sw"><span>↓</span><b data-eg>رز 5 كيلو</b></div>${line(I.box, 'المطبخ', '<em class="num plus">+5</em>')}`],
+    ['كل موظف ومخزنه', 'إنت تختار يا مخزن يشوف كل موظف. الباقي ما يطلعله.', 'علي يشوف الثلاجة، وزينب تشوف المطبخ',
+      `${line(I.user, 'علي', tag('الثلاجة'))}${line(I.user, 'زينب', tag('المطبخ'))}${line(I.user, 'حسين', tag('كل المخازن'))}`],
+    ['جرد أسبوعي، نصف شهري، أو شهري', 'من يجي الموعد ننبهك. تعد الموجود، ويطلعلك الناقص وقيمته.', 'جرد الرز: المفروض 20 كيلو، الموجود 17، الناقص 3',
+      `<div class="ln"><b>المفروض يبقى</b><em class="num">20</em></div><div class="ln"><b>الموجود فعلاً</b><em class="num">17</em></div><div class="ln low"><b>الناقص</b><em class="num">3</em></div>`],
+    ['عربي وكردي', 'نفس الرابط للاثنين. كل واحد يختار لغته من موبايله، والبيانات وحدة.', 'زر اختيار اللغة: عربي أو كردي',
+      `<div class="two" data-raw><b lang="ar">${MKI18N.names.ar}</b><b lang="ckb">${MKI18N.names.ku}</b></div>`],
+    ['مطعم مثال جاهز', 'ادخل وجرّب بنفسك قبل ما تسجل. ما ينحفظ شي، وما تحتاج إيميل.', 'مطعم المثال مفتوح على الموبايل',
+      `<div class="ln"><b>المبيعات</b><em class="num">${money(1250000)}</em></div><div class="ln"><b>المصروف</b><em class="num">${money(830000)}</em></div>`, '<a class="btn ghost sm" href="#/demo">شوف مثال</a>'],
+  ];
+  const MORE = ['تنبيه قبل ما تخلص المادة', 'كلفة وربح كل أكلة', 'المبيعات والمصاريف', 'ديون الموردين والفواتير', 'قائمة طلب تندز بالواتساب', 'المطبخ يطلب وإنت توافق', 'تواريخ الصلاحية', 'هدر الأكل', 'أكثر من فرع بحساب واحد', 'تقارير Excel وطباعة', 'السحب ينحفظ حتى بدون نت', 'مراسلة الدعم من التطبيق'];
   const STEPS = [['سجّل مطعمك', 'اسم المطعم ورقمك وإيميلك. دقيقة وحدة.'], ['ضيف موادك', 'عندك 3 مخازن. اكتب موادك وأسعارها، أو جيبها من ملف Excel.'], ['انطي الموظف رمزه', 'يفتح الرابط من موبايله ويبدي يسجل.']];
   const FAQ = [
     ['أحتاج جهاز خاص؟', 'لا. يشتغل على أي موبايل أو حاسبة، آيفون أو أندرويد، وتگدر تضيفه أيقونة على الشاشة.'],
@@ -30,7 +47,7 @@ window.MKLanding = function (ctx) {
   function page() {
     const cta = (cls = '') => `<a class="btn ${cls}" data-cta href="#/signup">جرّبه 5 أيام مجاناً</a>`;
     $('#app').innerHTML = `<div class="land">
-      <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div><div class="land-in">${MKI18N.button()}<a class="btn ${known() ? '' : 'ghost '}sm" href="#/enter">دخول</a></div></header>
+      <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>${MKI18N.button()}<a class="btn ${known() ? '' : 'ghost '}sm" href="#/enter">دخول</a></header>
       <section class="land-hero"><div>
         <div id="l-inv"></div>
         <h1>كل شي يطلع من مخزنك، يوصلك</h1>
@@ -39,6 +56,8 @@ window.MKLanding = function (ctx) {
         ${pic('land-pic', 'موبايل المدير وصله إشعار: علي سحب 4 كيلو لحم غنم', `<b class="num">9:14</b>${NOTIF}`)}</section>
       <section class="land-box"><h2>شنو فكرة مخزني؟</h2><div class="land-idea">${IDEA.map(([h, ic, li]) => `<div class="${ic}"><b>${h}</b><ul>${li.map(t => `<li>${I[ic]}<span>${t}</span></li>`).join('')}</ul></div>`).join('')}</div></section>
       ${PARTS.map(([h, p, alt, html]) => `<section class="land-part"><div><h2>${h}</h2><p>${p}</p></div>${pic('land-card', alt, html)}</section>`).join('')}
+      <section class="land-box" id="l-show"><h2>شرح مخزني بالصور</h2><div class="land-show">${SHOW.map(([h, p, alt, html, link = '']) => `<article>${pic('land-mini', alt, html)}<h3>${h}</h3><p>${p}</p>${link}</article>`).join('')}</div>
+        <div class="land-go"><a class="btn" href="#/enter">دخول إلى مخزني</a>${known() ? '' : '<a class="btn ghost" href="#/signup" data-cta>سجّل مطعمك</a>'}</div></section>
       <section class="land-box"><h2>كل شي بيه</h2><ul class="land-more">${MORE.map(x => `<li>${x}</li>`).join('')}</ul></section>
       <section class="land-box"><h2>شلون تبدي</h2><ol class="land-steps">${STEPS.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('')}</ol></section>
       <section class="land-box" id="l-price" hidden></section>

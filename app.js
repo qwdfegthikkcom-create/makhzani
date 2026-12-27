@@ -207,7 +207,7 @@ function welcome() {
       <a class="choice" href="#/staff-login"><div class="ic" style="background:var(--brand);color:var(--brand-ink)">${I.user}</div><div><b>دخول موظف</b><span>بكود المطعم والرمز السري</span></div></a>
     </div>
     <p class="muted small center" style="margin-top:22px">جديد؟ <a href="#/signup"><b>سجّل مطعمك وجرّبه 5 أيام مجاناً</b></a></p>
-    <p class="center" style="margin:14px 0 0">${MKI18N.button()}</p>
+    <div class="center">${MKI18N.button()}</div>
     <p class="muted small center" style="margin:10px 0 0"><a href="#/about">شنو هو مخزني؟</a> · <a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></p>
   </div>`;
 }
@@ -1074,10 +1074,10 @@ routes.more = () => {
   <a class="row card" href="#/chat"><span class="icon-btn flat">${I.chat}</span><div class="main"><b>راسل الإدارة</b><span>عندك سؤال أو مشكلة؟ اكتبلنا ونجاوبك هنا</span></div><span class="pill warn hide" id="m-chat">رسالة جديدة</span></a>`}
   ${G.groups()}</div>
   ${S.rests.length > 1 ? `<div class="section-h"><h2>مطاعمي</h2><a href="#/branches"><b>قارن بينهم</b></a></div><div class="list">${S.rests.map(r => `<button class="row" data-rest="${r.id}"><div class="main"><b>${esc(r.name)}</b><span>كود ${esc(r.code)}</span></div>${r.id === rid() ? '<span class="pill ok">الحالي</span>' : r.is_active ? '' : '<span class="pill bad">موقوف</span>'}</button>`).join('')}</div>` : ''}
-  ${S.demo ? '<div class="stack" style="margin-top:16px"><a class="btn block" href="#/signup">سجّل مطعمك</a><a class="btn ghost block" href="#/about">طلعني من المثال</a>' + MKI18N.button('btn ghost block') + '</div>' : `<div class="stack" style="margin-top:16px">
+  ${S.demo ? '<div class="stack" style="margin-top:16px"><a class="btn block" href="#/signup">سجّل مطعمك</a><a class="btn ghost block" href="#/about">طلعني من المثال</a>' + MKI18N.button('wide') + '</div>' : `<div class="stack" style="margin-top:16px">
     <button class="btn ghost block" id="newrest">${I.plus} إضافة مطعم أو فرع ثاني</button>
     <button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button>
-    ${MKI18N.button('btn ghost block')}
+    ${MKI18N.button('wide')}
     <a class="small muted center" href="#/account" style="padding:10px">حذف حسابي</a>
   </div>`}`, { title: 'المزيد' });
   G.bindGroups();
@@ -1388,7 +1388,7 @@ function staffLogin(codeArg) {
     </form>
     <p class="muted small center" style="margin-top:18px">ما عندك كود؟ المدير يلگاه بـ <b>المزيد ← الموظفين</b>. نسيت رمزك؟ يحطلك رمز جديد من هناك.</p>
     <p class="muted small center">إنت صاحب المطعم؟ <a href="#/login"><b>دخول المدير</b></a></p>
-    <p class="center">${MKI18N.button()}</p></div>`;
+    <div class="center">${MKI18N.button()}</div></div>`;
   const inC = $('#code'), inP = $('#pin'), btn = $('#c-go');
   const err = (m, el) => { $('#c-err').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; if (m && el) { el.focus(); el.select(); if (navigator.vibrate) navigator.vibrate(150); } };
   inC.oninput = () => { inC.value = latin(inC.value).replace(/\s/g, '').toUpperCase(); err(''); };
@@ -1465,7 +1465,7 @@ async function staffHome(args) {
     <header class="topbar"><div class="logo-mark">م</div><div class="title"><b>${esc(S.staff.restaurant)}</b><span>${esc(S.staff.name)} · ${roleIn ? 'أمين مخزن' : 'موظف'}</span></div>
       <button class="icon-btn" id="recent" aria-label="حركاتي">${I.log}</button><button class="icon-btn" id="lo" aria-label="خروج">${I.logout}</button></header>
     <div id="qbar"></div>
-    <main id="main"><div class="empty">لحظة…</div></main><p class="center">${MKI18N.button()}</p></div>`;
+    <main id="main"><div class="empty">لحظة…</div></main><div class="center">${MKI18N.button()}</div></div>`;
   $('#lo').onclick = async () => {
     await flushQueue();
     if (!S.staff) return;

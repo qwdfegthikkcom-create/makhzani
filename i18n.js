@@ -130,8 +130,10 @@
   // رابط يفتح التطبيق بلغة محددة: makhzani.app/#/ku
   const LINK = /^#\/(ku|ar)$/, link = location.hash.match(LINK);
   if (link) { try { localStorage.setItem(KEY, link[1]); } catch { /* ignore */ } note(link[1]); history.replaceState(null, '', location.pathname + '#/'); }
-  api.button = (cls = 'btn ghost sm') => { const to = api.lang === 'ku' ? 'ar' : 'ku'; return `<button type="button" class="${cls}" data-lang="${to}" lang="${to === 'ku' ? 'ckb' : 'ar'}" data-raw>${NAMES[to]}</button>`; };
-  document.addEventListener('click', e => { const b = e.target.closest?.('[data-lang]'); if (b) set(b.dataset.lang); });
+  api.names = NAMES;
+  // اللغتين جنب بعض، والمختارة ملونة. نفس الرابط للاثنين
+  api.button = (cls = '') => `<div class="langs ${cls}" role="group" aria-label="العربية / کوردی" data-raw>${Object.keys(NAMES).map(l => `<button type="button" data-lang="${l}" lang="${l === 'ku' ? 'ckb' : 'ar'}" aria-pressed="${l === api.lang}">${NAMES[l]}</button>`).join('')}</div>`;
+  document.addEventListener('click', e => { const b = e.target.closest?.('[data-lang]'); if (b && b.dataset.lang !== api.lang) set(b.dataset.lang); });
   addEventListener('hashchange', () => { const m = location.hash.match(LINK); if (m) { history.replaceState(null, '', location.pathname + '#/'); set(m[1]); } });
   if (get() !== 'ku') return;
 
