@@ -1,7 +1,7 @@
 /* مخزني — Service Worker لوحة الإدارة */
-importScripts('../sw-core.js?v=46');
+importScripts('../sw-core.js?v=47');
 makhzaniSW({
-  prefix: 'mk-panel-v', version: '46',
+  prefix: 'mk-panel-v', version: '47',
   // بصمات ملفات الكود، يكتبها scripts/bump.js
   sums: {"panel.js":"af0966302f1fcc3b","../styles.css":"f00066e7336f200d","../ui.js":"9e6f30b0cb608668","../api.js":"d4df430916d5ece3","../chat.js":"fd5f068df57b4a31"},
   shell: ['./', 'index.html', 'panel.js', '../styles.css', '../ui.js', '../api.js', '../chat.js', '../vendor/supabase.js',

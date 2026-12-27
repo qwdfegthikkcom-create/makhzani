@@ -47,7 +47,7 @@ window.MKLanding = function (ctx) {
   function page() {
     const cta = (cls = '') => `<a class="btn ${cls}" data-cta href="#/signup">جرّبه 5 أيام مجاناً</a>`;
     $('#app').innerHTML = `<div class="land">
-      <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>${MKI18N.button()}<a class="btn ${known() ? '' : 'ghost '}sm" href="#/enter">دخول</a></header>
+      <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>${MKI18N.button()}<a class="btn sm" href="#/enter">دخول إلى مخزني</a></header>
       <section class="land-hero"><div>
         <div id="l-inv"></div>
         <h1>كل شي يطلع من مخزنك، يوصلك</h1>
