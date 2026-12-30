@@ -186,8 +186,9 @@
       return ok(await sb.from('supplier_payments').select('*').eq('restaurant_id', rid).eq('supplier_id', supplierId)
         .order('paid_on', { ascending: false }).order('created_at', { ascending: false }).limit(100));
     },
+    // received: حركات استلام سجلها موظف لنفس البضاعة، والفاتورة تحل محلها
     async saveInvoice(rid, v) {
-      return ok(await sb.rpc('owner_save_invoice', { p_restaurant_id: rid, p_supplier_id: v.supplier_id, p_lines: v.lines, p_invoice_no: v.no || null,
+      return ok(await sb.rpc(v.received?.length ? 'owner_save_received_invoice' : 'owner_save_invoice', { ...(v.received?.length ? { p_received: v.received } : {}), p_restaurant_id: rid, p_supplier_id: v.supplier_id, p_lines: v.lines, p_invoice_no: v.no || null,
         p_invoice_date: v.date || null, p_due_date: v.due || null, p_paid: +v.paid || 0, p_note: v.note || null, p_client_id: v.client_id }));
     },
     async scanInfo(rid) { return ok(await sb.rpc('owner_scan_info', { p_restaurant_id: rid })); }, // {on, left}
@@ -296,12 +297,12 @@
     async deleteExpense(id, month) { ok(await sb.rpc('owner_delete_expense', { p_id: id, p_month: month })); },
 
     async staff(rid) {
-      return ok(await sb.from('staff').select('id, name, role, active, can_sell, must_ask, can_count, stores, locked_until, created_at').eq('restaurant_id', rid).order('created_at'));
+      return ok(await sb.from('staff').select('id, name, role, active, can_sell, must_ask, can_count, can_receive, stores, locked_until, created_at').eq('restaurant_id', rid).order('created_at'));
     },
     async saveStaff(rid, s) {
       return ok(await sb.rpc('owner_save_staff', {
         p_restaurant_id: rid, p_staff_id: s.id || null, p_name: s.name, p_role: s.role,
-        p_pin: s.pin || null, p_active: s.active !== false, p_can_sell: !!s.can_sell, p_must_ask: !!s.must_ask, p_can_count: !!s.can_count, p_stores: s.stores || null,
+        p_pin: s.pin || null, p_active: s.active !== false, p_can_sell: !!s.can_sell, p_must_ask: !!s.must_ask, p_can_count: !!s.can_count, p_can_receive: !!s.can_receive, p_stores: s.stores || null,
       }));
     },
     async stockCount(rid, lines, note, clientId) { return ok(await sb.rpc('owner_stock_count', { p_restaurant_id: rid, p_lines: lines, p_note: note || null, p_client_id: clientId })); },
@@ -427,6 +428,10 @@
         p_reason: m.reason || null, p_note: m.note || null, p_client_id: m.client_id,
         ...(m.expiry_date ? { p_expiry_date: m.expiry_date } : {}),
       }));
+    },
+    async staffAddItem(token, m) {
+      return ok(await sb.rpc('staff_add_item', { p_token: token, p_name: m.name, p_unit: m.unit, p_qty: +m.qty, p_client_id: m.client_id, p_store: m.store, p_category: m.category || null,
+        p_barcode: m.barcode || null, p_note: m.note || null, p_expiry_date: m.expiry_date || null }));
     },
     async staffStoreMove(token, m, note) { return ok(await sb.rpc('staff_store_move', { p_token: token, p_item_id: m.item_id, p_to: m.to, p_qty: +m.qty, p_note: note || null, p_client_id: m.client_id })); },
     async staffSales(token) { return ok(await sb.rpc('staff_sales', { p_token: token })); },

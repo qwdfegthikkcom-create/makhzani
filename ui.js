@@ -308,6 +308,8 @@ async function swReady() {
 }
 // flag: مفتاح "الإشعارات شغالة" لهذا المستخدم، save: يحفظ الجهاز بالسيرفر، text: نصوص التطبيق، test: تجربة من السيرفر بدل المحلية
 function makePush({ flag, save, text, onChange, test }) {
+  // تجربة الإشعار تطلع مرة وحدة على كل جهاز وتختفي: من يضغطها، أو بالفتحة الجاية للتطبيق. 1 انعرضت، 2 انضغطت
+  const TRIED = 'mk-push-tried' + location.pathname; let showing = false;
   function state() {
     if (inApp || (isIOS && !standalone())) return 'install';
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
@@ -315,9 +317,11 @@ function makePush({ flag, save, text, onChange, test }) {
     if (Notification.permission === 'granted' && store.get(flag(), false)) return 'on';
     return 'off';
   }
+  // always: true بصفحة التنبيهات، و'set' بالإعدادات: هناك تبقى الحالة وشرح الصوت حتى بعد التجربة
   function banner(always) {
-    const st = state();
-    if (st === 'on') return always ? `<div class="note" style="margin-bottom:12px">✅ إشعارات الموبايل شغالة على هذا الجهاز <button type="button" class="btn ghost sm" id="push-test" style="margin-top:8px">جرّب إشعار</button>
+    const st = state(), tried = store.get(TRIED, 0);
+    if (st === 'on' && always && !tried) { showing = true; store.set(TRIED, 1); }
+    if (st === 'on') return always === 'set' || always && tried < 2 && showing ? `<div class="note" style="margin-bottom:12px">✅ إشعارات الموبايل شغالة على هذا الجهاز ${tried < 2 ? `<button type="button" class="btn ghost sm" id="push-test" ${always === 'set' ? 'data-only' : ''} style="margin-top:8px">جرّب إشعار</button>` : ''}
       <details class="small" style="margin-top:8px"><summary>توصل بدون صوت؟</summary>${isIOS ? `إعدادات الآيفون ← الإشعارات ← ${text.app} ← شغّل "الأصوات". وتأكد الموبايل مو على الصامت.` : `اضغط ضغطة طويلة على أيقونة ${text.app} ← معلومات التطبيق ← الإشعارات، واختار مع صوت. وتأكد الموبايل مو على الصامت.`}</details></div>` : '';
     const box = (cls, html) => `<div class="note ${cls}" style="margin-bottom:12px">${html}</div>`;
     if (st === 'install') return box('warn', `<div class="banner"><span><b>خلي التنبيهات توصلك بصوت</b><br><span class="small">ضيف ${text.app} لشاشة الموبايل أول.${text.alt || ''}</span></span><button type="button" class="btn sm" data-install="${text.app}">وريني</button></div>`);
@@ -329,8 +333,9 @@ function makePush({ flag, save, text, onChange, test }) {
     const go = $('#push-on', el), tryIt = $('#push-test', el);
     go && (go.onclick = () => busy(go, async () => { await enable(); onChange(); }));
     tryIt && (tryIt.onclick = () => busy(tryIt, async () => {
-      if (test) return test();
-      (await swReady()).showNotification('📦 تجربة: ' + text.app, { body: text.test, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', dir: 'rtl', lang: 'ar', tag: 'test' });
+      if (test) await test();
+      else await (await swReady()).showNotification('📦 تجربة: ' + text.app, { body: text.test, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', dir: 'rtl', lang: 'ar', tag: 'test' });
+      store.set(TRIED, 2); (tryIt.matches('[data-only]') ? tryIt : tryIt.closest('.note')).remove();
     }));
   }
   async function keep(sub) {
@@ -342,6 +347,7 @@ function makePush({ flag, save, text, onChange, test }) {
     if (await Notification.requestPermission() !== 'granted') throw new Error('لازم توافق على الإشعارات حتى توصلك');
     const r = await swReady(), key = await API.vapidKey();
     if (!key) throw new Error('الإشعارات مو جاهزة بعد، حاول بعد دقيقة');
+    store.del(TRIED); // شغّلها من جديد، فيگدر يجربها مرة ثانية
     await keep(await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) }));
     toast(text.done, 'ok');
   }

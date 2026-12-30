@@ -361,7 +361,7 @@
       deleteExpense: (id, month) => { const e = by(db.expenses, id, 'المصروف غير موجود'), m = String(month).slice(0, 7) + '-01'; if (e.spent_on || m <= e.since) db.expenses = db.expenses.filter(x => x !== e); else e.until = addDays(m, -1); },
       stockCount: (r, lines, note, cid) => stockCount(lines, note, cid), countPlan, counts: (r, limit = 20) => newest(db.counts).slice(0, limit), staffCounts: () => [],
       staff: () => db.staff,
-      saveStaff: (r, s) => { const row = { name: s.name, role: s.role, active: s.active !== false, can_sell: !!s.can_sell, must_ask: !!s.must_ask, can_count: !!s.can_count, stores: s.stores || [1, 2, 3] }, old = db.staff.find(x => x.id === s.id); if (old) Object.assign(old, row); else db.staff.push({ id: uuid(), ...row, locked_until: null, created_at: iso() }); },
+      saveStaff: (r, s) => { const row = { name: s.name, role: s.role, active: s.active !== false, can_sell: !!s.can_sell, must_ask: !!s.must_ask, can_count: !!s.can_count, can_receive: !!s.can_receive, stores: s.stores || [1, 2, 3] }, old = db.staff.find(x => x.id === s.id); if (old) Object.assign(old, row); else db.staff.push({ id: uuid(), ...row, locked_until: null, created_at: iso() }); },
       requests: (r, { status, id, limit = 40 } = {}) => newest(db.asks).filter(q => id ? q.id === id : !status || (q.status === 'pending') === (status === 'pending')).slice(0, limit),
       decideRequest: (id, yes, lines, reason) => {
         const q = by(db.asks, id, 'الطلب غير موجود. يمكن الموظف لغاه'), given = l => +(lines ? lines.find(x => x.item_id === l.item_id)?.qty || 0 : l.qty); if (q.status !== 'pending') no('هذا الطلب انحسم من قبل');
@@ -395,8 +395,8 @@
       const meat = mk(2, 'لحوم', 'لحم غنم', 'كيلو', 17000, 8, { is_critical: true, alert_qty: 4 }), hen = mk(2, 'لحوم', 'دجاج', 'كيلو', 4500, 12, { is_critical: true, alert_qty: 15 });
       const tomato = mk(2, 'خضار', 'طماطة', 'كيلو', 1000, 6), onion = mk(2, 'خضار', 'بصل', 'كيلو', 750, 5), bread = mk(2, 'مخبز', 'خبز', 'قطعة', 125, 40), milk = mk(2, 'ألبان', 'لبن', 'علبة', 1000, 6);
       const cola = mk(3, 'مشروبات', 'مشروب غازي', 'علبة', 400, 48), water = mk(3, 'مشروبات', 'ماي', 'قنينة', 150, 48);
-      const staff = (name, o) => { const s = { id: uuid(), name, role: 'worker', active: true, can_sell: false, must_ask: false, can_count: false, stores: [1, 2, 3], locked_until: null, created_at: iso(), ...o }; db.staff.push(s); return s; };
-      const ali = staff('علي', { stores: [1, 2] }), zainab = staff('زينب', { can_sell: true, stores: [3] }), mohammed = staff('محمد', { must_ask: true, stores: [1, 2] });
+      const staff = (name, o) => { const s = { id: uuid(), name, role: 'worker', active: true, can_sell: false, must_ask: false, can_count: false, can_receive: false, stores: [1, 2, 3], locked_until: null, created_at: iso(), ...o }; db.staff.push(s); return s; };
+      const ali = staff('علي', { can_receive: true, stores: [1, 2] }), zainab = staff('زينب', { can_sell: true, stores: [3] }), mohammed = staff('محمد', { must_ask: true, stores: [1, 2] });
       const sup = (name, note) => server.saveSupplier(RID, { name, note }).id, butcher = sup('قصابة الريف', 'لحم ودجاج'), market = sup('علوة الخضار', 'خضار وخبز'), dry = sup('شركة المواد الغذائية', 'رز وزيت ومشروبات');
       const rc = (name, sell_price, lines) => server.saveRecipe(RID, { name, sell_price, portions: 1, lines: lines.map(([it, qty, unit]) => ({ item_id: it.id, qty, unit: unit || it.unit })) });
       const kebab = rc('كباب', 9000, [[meat, 220, 'غرام'], [tomato, 80, 'غرام'], [onion, 50, 'غرام'], [spice, 4, 'غرام'], [bread, 2]]), plate = rc('تمن ودجاج', 7000, [[rice, 200, 'غرام'], [hen, 350, 'غرام'], [oil, 30, 'مل'], [spice, 3, 'غرام']]);

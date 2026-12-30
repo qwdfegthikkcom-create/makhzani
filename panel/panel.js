@@ -132,7 +132,7 @@ async function logout() {
 }
 function account() {
   sheet(`<h3>حساب الإدارة</h3><div class="stack"><div class="card"><b dir="ltr" style="display:block;text-align:right;overflow-wrap:anywhere">${esc(email)}</b></div>
-    ${push.banner(true)}${tfaCard()}${installCard('لوحة الإدارة')}<button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button></div>`, el => { push.bind(); bindTfa(); $('#out', el).onclick = () => busy($('#out', el), logout); });
+    ${push.banner('set')}${tfaCard()}${installCard('لوحة الإدارة')}<button class="btn ghost block" id="out">${I.logout} تسجيل خروج</button></div>`, el => { push.bind(); bindTfa(); $('#out', el).onclick = () => busy($('#out', el), logout); });
 }
 
 /* ================= الهيكل والتنقل ================= */

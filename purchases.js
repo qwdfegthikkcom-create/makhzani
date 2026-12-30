@@ -252,16 +252,36 @@ window.MKPurchases = function (ctx) {
           const paid = d.pay === 'full' ? total() : d.pay === 'part' ? +d.paid || 0 : 0;
           if (paid > total()) return err('المدفوع أكثر من مجموع الفاتورة');
           if (d.pay === 'part' && !paid) return err('اكتب المبلغ المدفوع، أو اختار "دين"');
+          const post = async got => {
+            const id = await API.saveInvoice(rid(), { supplier_id: d.supplier_id, no: d.no.trim(), date: d.date, due: d.pay === 'full' ? null : d.due, note: d.note.trim(), paid, client_id: d.client_id, received: got.map(m => m.id),
+              lines: lines.map(l => ({ item_id: l.item_id, qty: +l.qty, unit_cost: +l.unit_cost, expiry_date: l.expiry_date || got.find(m => m.item_id === l.item_id && m.expiry_date)?.expiry_date || null })) });
+            store.del(draftKey()); S.itemsAt = 0; closeSheet(); toast(got.length ? 'انحفظت الفاتورة بدل استلام الموظف ✓' : 'انحفظت الفاتورة وزاد المخزون ✓', 'ok'); go('#/invoice/' + id);
+          };
           busy($('#v-go'), async () => {
-            const id = await API.saveInvoice(rid(), { supplier_id: d.supplier_id, no: d.no.trim(), date: d.date, due: d.pay === 'full' ? null : d.due, note: d.note.trim(), paid, client_id: d.client_id,
-              lines: lines.map(l => ({ item_id: l.item_id, qty: +l.qty, unit_cost: +l.unit_cost, expiry_date: l.expiry_date || null })) });
-            store.del(draftKey()); S.itemsAt = 0; toast('انحفظت الفاتورة وزاد المخزون ✓', 'ok'); go('#/invoice/' + id);
+            const got = await received(lines, d.date);
+            if (!got.length) return post([]);
+            sheet(`<h3>هاي البضاعة استلمها الموظف من قبل؟</h3>
+              <div class="list">${got.map(m => `<label class="row switch"><div class="main"><b>${esc(m.items.name)} · <span class="num">${fmt(m.qty)}</span> ${esc(m.items.unit)}</b><span>${esc(m.actor_name)} · <span class="num">${dateStr(m.created_at)}</span>${m.note ? ' · ' + esc(m.note) : ''}</span></div><input type="checkbox" value="${m.id}" ${m.same ? 'checked' : ''}></label>`).join('')}</div>
+              <p class="small muted" style="margin:12px 0">خلي الأخضر بس على اللي مكتوب بهاي الفاتورة. كميته تنحسب مرة وحدة، حسب الفاتورة.</p>
+              <div class="stack"><button type="button" class="btn block" id="v-same">إي، نفس البضاعة</button><button type="button" class="btn ghost block" id="v-other">لا، بضاعة ثانية</button></div>`, el => {
+              $('#v-same', el).onclick = e => { const on = $$('.switch input:checked', el).map(x => x.value); busy(e.target, () => post(got.filter(m => on.includes(m.id)))); };
+              $('#v-other', el).onclick = e => busy(e.target, () => post([]));
+            });
           });
         };
       };
       draw();
     } catch (e) { failBox(e); }
   }
+
+  // استلام سجله موظف بآخر أسبوعين لنفس المواد، وبعده بدون فاتورة. نأشر الأقرب لتاريخ الفاتورة لحد ما تكمل كميتها
+  const received = async (lines, date) => {
+    const need = {}, far = m => Math.abs(new Date(isoDay(new Date(m.created_at))) - new Date(date));
+    lines.forEach(l => { need[l.item_id] = (need[l.item_id] || 0) + +l.qty; });
+    const got = (await API.movements(rid(), { type: 'in', from: new Date(Date.now() - 14 * 864e5).toISOString(), limit: 1000 })).filter(m => m.item_id in need && m.by_staff_id && !m.invoice_id && !m.transfer_id && !m.reversed_by);
+    [...got].sort((a, b) => far(a) - far(b)).forEach(m => { m.same = need[m.item_id] > 0; need[m.item_id] -= m.qty; });
+    return got;
+  };
 
   // القراءة تطول، والمدير ممكن يكمل كتابة أو يطلع من الصفحة. فالنتيجة تنضاف على آخر مسودة محفوظة لنفس المطعم
   let reading = null;
