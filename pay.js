@@ -50,9 +50,8 @@ window.MKPay = function (ctx) {
     try { p = await API.myPayments(id); } catch (e) { return failBox(e); }
     if (location.hash !== '#/pay' || rid() !== id) return; // طلع قبل ما توصل البيانات
     r = Object.assign(S.rest, p.sub); // ممكن التطبيق فاتح من المحفوظ والاشتراك تغير
-    const b = p.billing, plans = b?.yearly ? ['yearly', 'monthly'].filter(k => b[k]) : ['monthly'], last = p.requests[0], pend = last?.status === 'pending' ? last : null, old = p.requests.filter(x => x !== pend);
+    const b = p.billing, plan = b?.yearly ? 'yearly' : 'monthly', last = p.requests[0], pend = last?.status === 'pending' ? last : null, old = p.requests.filter(x => x !== pend);
     if (draft?.rid !== id) draft = { rid: id, receipt: '', ref: '', ...store.get(KEY, {}) };
-    if (!plans.includes(draft.plan)) draft.plan = plans[0];
     const d = draft, days = daysLeft(r), info = (k, v) => `<div class="banner"><span class="muted">${k}</span><b>${v}</b></div>`;
 
     const status = `<div class="card banner"><span><b>${PLAN[r.plan]?.[1] || 'اشتراك فعّال'}</b><br><small class="muted">${days > 0 ? 'ينتهي' : 'انتهى'} ${day(r.subscription_ends_at)}</small></span><span class="pill ${days > 7 ? 'ok' : days > 0 ? 'warn' : 'bad'}">${days > 0 ? 'باقي ' + daysText(days) : 'منتهي'}</span></div>
@@ -75,18 +74,17 @@ window.MKPay = function (ctx) {
     }
 
     // أول شهر بسعر أقل، للي بعده ما اشترك. السيرفر هو اللي يقرر منو
-    const cost = k => k === 'monthly' && b.first || b[k], was = '<s class="was num">', full = b ? (b.first || b.monthly) + 11 * b.monthly : 0; // full: 12 شهر إذا يدفع شهر بشهر
-    const price = k => !b ? '' : k === 'monthly' && b.first ? `<span>${was}${money(b.monthly)}</s></span><b class="num">${money(b.first)}</b><small class="muted">أول شهر، وبعدها <span class="num">${money(b.monthly)}</span> بالشهر</small>`
-      : k === 'yearly' ? `<span>${full > b.yearly ? `${was}${money(full)}</s>` : ''}</span><b class="num">${money(b.yearly)}</b>${b.yearly_max ? `<small class="muted">${b.yearly_max > 10 ? `عرض لأول ${b.yearly_max} مطعم` : `عرض لأول ${b.yearly_max} مطاعم`}</small>` : ''}`
-      : `<b class="num">${money(b[k])}</b>`;
+    const cost = b && (plan === 'monthly' && b.first || b[plan]), max = b?.yearly_max;
+    const price = !b ? '' : plan === 'yearly' ? `<b class="num">${money(b.yearly)}</b><small class="muted">للسنة كاملة</small>${max ? `<small class="muted">${max > 10 ? `عرض لأول ${max} مطعم` : `عرض لأول ${max} مطاعم`}</small>` : ''}`
+      : b.first ? `<span><s class="was num">${money(b.monthly)}</s></span><b class="num">${money(b.first)}</b><small class="muted">أول شهر، وبعدها <span class="num">${money(b.monthly)}</span> بالشهر</small>` : `<b class="num">${money(b.monthly)}</b>`;
     $('#main').innerHTML = `<div class="stack">${status}
       ${last?.status === 'rejected' ? `<div class="note bad"><b>آخر طلب ما تأكد.</b> ${esc(last.reason || 'ما لگينا التحويل عدنا.')}<br>تأكد من التحويل ودز الطلب من جديد.</div>` : ''}
       <form class="stack steps" id="pf" novalidate>
-        <h2>${plans.length > 1 ? 'اختار المدة' : 'اشتراك شهري'}</h2>
-        ${plans.length > 1 ? `<div class="grid2">${plans.map(k => `<button type="button" class="plan" data-plan="${k}"><span>${PLAN[k][0]}</span>${price(k)}</button>`).join('')}</div>` : b ? `<div class="plan on offer">${price('monthly')}</div>` : ''}
+        <h2>${PLAN[plan][1]}</h2>
+        ${b ? `<div class="plan on offer">${price}</div>` : ''}
         <h2>حوّل المبلغ</h2>
         ${b ? `<div class="card stack">
-          <div class="banner"><span class="muted">المبلغ</span><b class="num" id="p-amt" style="font-size:19px"></b></div>
+          <div class="banner"><span class="muted">المبلغ</span><b class="num" id="p-amt" style="font-size:19px">${money(cost)}</b></div>
           <div class="banner"><span><span class="muted">${esc(MKI18N.tr('على ' + b.method, true))}</span><br><b class="num" dir="ltr" style="font-size:18px;overflow-wrap:anywhere">${esc(b.account)}</b></span><button type="button" class="btn ghost sm" id="pay-copy">نسخ الرقم</button></div>
           ${b.qr ? `<div class="qr-box"><div class="qr">${qrSvg(b.qr)}</div><p class="small muted center" style="margin:0">امسح الرمز بتطبيق الدفع. إذا التطبيق بنفس الموبايل، احفظ صورة الرمز واختارها من ماسح التطبيق.</p>
             <div class="row2" style="width:100%"><button type="button" class="btn ghost sm" id="pay-qc">نسخ الرمز</button><button type="button" class="btn ghost sm" id="pay-qr">حفظ صورة الرمز</button></div></div>` : ''}</div>`
@@ -103,14 +101,12 @@ window.MKPay = function (ctx) {
     inviteCard(id);
 
     const err = m => { $('#p-e').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
-    const keep = () => store.set(KEY, { plan: d.plan, ref: d.ref });
-    const plan = () => { $$('[data-plan]').forEach(x => { const on = x.dataset.plan === d.plan; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); if (b) $('#p-amt').textContent = money(cost(d.plan)); };
+    const keep = () => store.set(KEY, { ref: d.ref });
     const image = () => {
       $('#p-img').innerHTML = `${d.receipt ? `<img class="receipt" alt="صورة التحويل" src="${d.receipt}" style="margin-bottom:10px">` : ''}<label class="btn ${d.receipt ? 'ghost' : 'dark'} block file" id="p-l">📷 ${d.receipt ? 'بدّل الصورة' : 'ضيف صورة التحويل'}<input type="file" accept="image/*" id="p-f"></label>`;
       $('#p-f').onchange = e => { const f = e.target.files[0]; if (f) busy($('#p-l'), async () => { d.receipt = await shrink(f); err(''); }).then(() => $('#p-img') && image()); };
     };
-    plan(); image();
-    $$('[data-plan]').forEach(x => x.onclick = () => { d.plan = x.dataset.plan; keep(); plan(); });
+    image();
     $('#p-ref').oninput = e => { d.ref = e.target.value; keep(); err(''); };
     if (b) $('#pay-copy').onclick = () => copy(b.account);
     if (b?.qr) {
@@ -125,7 +121,7 @@ window.MKPay = function (ctx) {
       e.preventDefault(); err('');
       if (!d.receipt && !d.ref.trim()) return err('ضيف صورة التحويل أو اكتب رقم العملية');
       busy($('#p-go'), async () => {
-        await API.reportPayment(id, d.plan, d.ref.trim(), d.receipt);
+        await API.reportPayment(id, plan, d.ref.trim(), d.receipt);
         store.del(KEY); draft = null;
         toast('وصل طلبك للإدارة ✓', 'ok'); window.scrollTo(0, 0); routes.pay();
       });

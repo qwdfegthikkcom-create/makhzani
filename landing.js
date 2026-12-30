@@ -38,6 +38,7 @@ window.MKLanding = function (ctx) {
   const MORE = ['تنبيه قبل ما تخلص المادة', 'كلفة وربح كل أكلة', 'المبيعات والمصاريف', 'ديون الموردين والفواتير', 'قائمة طلب تندز بالواتساب', 'المطبخ يطلب وإنت توافق', 'تواريخ الصلاحية', 'هدر الأكل', 'أكثر من فرع بحساب واحد', 'تقارير Excel وطباعة', 'السحب ينحفظ حتى بدون نت', 'مراسلة الدعم من التطبيق'];
   const STEPS = [['سجّل مطعمك', 'اسم المطعم ورقمك وإيميلك. دقيقة وحدة.'], ['ضيف موادك', 'عندك 3 مخازن. اكتب موادك وأسعارها، أو جيبها من ملف Excel.'], ['انطي الموظف رمزه', 'يفتح الرابط من موبايله ويبدي يسجل.']];
   const FAQ = [
+    ['عندي كاشير، شنو يفيدني مخزني؟', 'الكاشير يگلك شنو انباع. مخزني يگلك شنو طلع من المخزن، ومنو أخذه، وشكد الناقص بالجرد. يشتغل ويه الكاشير مو بمكانه.'],
     ['أحتاج جهاز خاص؟', 'لا. يشتغل على أي موبايل أو حاسبة، آيفون أو أندرويد، وتگدر تضيفه أيقونة على الشاشة.'],
     ['شنو يصير من تخلص التجربة؟', 'بياناتك تبقى محفوظة وتشوفها. حتى ترجع تسجل حركات، تشترك.'],
     ['شلون أدفع؟', 'تحوّل المبلغ وتدز صورة التحويل من داخل التطبيق. نتأكد ونفعّل اشتراكك.'],
@@ -69,12 +70,11 @@ window.MKLanding = function (ctx) {
     const box = $('.land');
     API.landingInfo(ref()).then(d => {
       if (!box.isConnected) return;
-      if (d.monthly) {
+      if (d.monthly || d.yearly) {
         $('#l-price').hidden = false;
-        // المشطوب: كلفة 12 شهر إذا يدفع شهر بشهر
-        const full = (d.first || d.monthly) + 11 * d.monthly, max = d.yearly_max;
-        $('#l-price').innerHTML = d.yearly ? `<h2>السعر</h2><div class="card offer">${max ? `<span class="tag">${max > 10 ? `عرض لأول ${max} مطعم` : `عرض لأول ${max} مطاعم`}</span>` : ''}${full > d.yearly ? `<s class="was num">${money(full)}</s>` : ''}<b class="num">${money(d.yearly)}</b><span>للسنة كاملة، بدل الدفع كل شهر</span></div>
-          <div class="card price-m"><b>أو شهر بشهر</b><span>${d.first ? `أول شهر <b class="num">${money(d.first)}</b>، وبعدها <b class="num">${money(d.monthly)}</b> بالشهر` : `<b class="num">${money(d.monthly)}</b> بالشهر`}</span></div>${ALL}`
+        // سعر واحد بس: إذا عرض السنة مفتوح ما يطلع الشهري. ومن يخلص العرض يرجع الشهري لحاله
+        const max = d.yearly_max;
+        $('#l-price').innerHTML = d.yearly ? `<h2>السعر</h2><div class="card offer">${max ? `<span class="tag">${max > 10 ? `عرض لأول ${max} مطعم` : `عرض لأول ${max} مطاعم`}</span>` : ''}<b class="num">${money(d.yearly)}</b><span>للسنة كاملة</span><span>يعني أقل من <b class="num">${money((Math.floor(d.yearly / 18250) + 1) * 50)}</b> باليوم</span></div>${ALL}`
           : `<h2>السعر</h2><div class="card offer">${d.first ? `<span class="tag">خصم أول شهر</span><s class="was num">${money(d.monthly)}</s><b class="num">${money(d.first)}</b><span>أول شهر، وبعدها <b class="num">${money(d.monthly)}</b> بالشهر</span>` : `<b class="num">${money(d.monthly)}</b><span>بالشهر</span>`}</div>${ALL}`;
       }
       if (d.invite) $('#l-inv').innerHTML = gift(d.invite);

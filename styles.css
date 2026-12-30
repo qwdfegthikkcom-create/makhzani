@@ -461,7 +461,7 @@ textarea.input{padding:12px 14px;min-height:80px;resize:vertical}
 .plan.offer{cursor:default} .plan.offer .was{font-size:17px} .plan.offer b.num{font-size:28px}
 .card.offer{display:grid;justify-items:center;gap:4px;padding:20px;border:2px solid var(--accent)}
 .card.offer .was{font-size:21px} .card.offer>b{font-size:36px;line-height:1.15} .card.offer>span:not(.tag){color:var(--muted)}
-.price-m{display:grid;justify-items:center;gap:2px;text-align:center} .price-m>span{color:var(--muted)} .price-m .num{color:var(--ink)}
+.card.offer>span .num{color:var(--ink)}
 .card.offer .tag{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:3px 14px;font-weight:700;font-size:14px}
 .f-t{margin-bottom:6px;font-weight:600;font-size:14px}
 fieldset.pick{border:1px solid var(--line);border-radius:14px;margin:0;padding:4px 14px 6px;min-width:0} .pick legend{font-size:14px;font-weight:600;padding:0 6px;margin-inline-start:-6px} .pick .switch+.switch{border-top:1px solid var(--line)}
