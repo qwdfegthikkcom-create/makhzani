@@ -44,8 +44,9 @@ window.MKLanding = function (ctx) {
     ['منو يشوف بيانات مطعمي؟', 'إنت والمدراء اللي تضيفهم. الموظف يشوف المواد اللي يسحب منها بس، وما يشوف الأسعار ولا الأرباح.'],
   ];
 
+  const ALL = '<p class="muted small">كلشي داخل بالسعر: كل المميزات، والمخازن الثلاثة، وبدون حد لعدد الموظفين.</p>';
   function page() {
-    const cta = (cls = '') => `<a class="btn ${cls}" data-cta href="#/signup">جرّبه 5 أيام مجاناً</a>`;
+    const cta = (cls = '') => `<a class="btn ${cls}" data-cta href="#/signup">جرّبه 14 يوم مجاناً</a>`;
     $('#app').innerHTML = `<div class="land">
       <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>${MKI18N.button()}<a class="btn sm" href="#/enter">دخول إلى مخزني</a></header>
       <section class="land-hero"><div>
@@ -62,7 +63,7 @@ window.MKLanding = function (ctx) {
       <section class="land-box"><h2>شلون تبدي</h2><ol class="land-steps">${STEPS.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('')}</ol></section>
       <section class="land-box" id="l-price" hidden></section>
       <section class="land-box"><h2>أسئلة تتكرر</h2><div class="list">${FAQ.map(([q, a]) => `<details class="fold"><summary><b>${q}</b></summary><p>${a}</p></details>`).join('')}</div></section>
-      <section class="land-end"><h2>جرّبه بمطعمك</h2><p>5 أيام مجاناً، وإذا ما عجبك تتركه.</p>${cta('block')}<a class="btn ghost block" href="#/demo">شوف مثال قبل ما تسجل</a><a class="btn ghost block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, ask)}">اسألنا واتساب</a></section>
+      <section class="land-end"><h2>جرّبه بمطعمك</h2><p>14 يوم مجاناً، وإذا ما عجبك تتركه.</p>${cta('block')}<a class="btn ghost block" href="#/demo">شوف مثال قبل ما تسجل</a><a class="btn ghost block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, ask)}">اسألنا واتساب</a></section>
       <footer class="small muted center"><a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></footer></div>`;
     window.scrollTo(0, 0);
     const box = $('.land');
@@ -70,7 +71,11 @@ window.MKLanding = function (ctx) {
       if (!box.isConnected) return;
       if (d.monthly) {
         $('#l-price').hidden = false;
-        $('#l-price').innerHTML = `<h2>السعر</h2><div class="card offer">${d.first ? `<span class="tag">خصم أول شهر</span><s class="was num">${money(d.monthly)}</s><b class="num">${money(d.first)}</b><span>أول شهر، وبعدها <b class="num">${money(d.monthly)}</b> بالشهر</span>` : `<b class="num">${money(d.monthly)}</b><span>بالشهر</span>`}</div><p class="muted small">كلشي داخل بالسعر: كل المميزات، والمخازن الثلاثة، وبدون حد لعدد الموظفين.</p>`;
+        // المشطوب: كلفة 12 شهر إذا يدفع شهر بشهر
+        const full = (d.first || d.monthly) + 11 * d.monthly, max = d.yearly_max;
+        $('#l-price').innerHTML = d.yearly ? `<h2>السعر</h2><div class="card offer">${max ? `<span class="tag">${max > 10 ? `عرض لأول ${max} مطعم` : `عرض لأول ${max} مطاعم`}</span>` : ''}${full > d.yearly ? `<s class="was num">${money(full)}</s>` : ''}<b class="num">${money(d.yearly)}</b><span>للسنة كاملة، بدل الدفع كل شهر</span></div>
+          <div class="card price-m"><b>أو شهر بشهر</b><span>${d.first ? `أول شهر <b class="num">${money(d.first)}</b>، وبعدها <b class="num">${money(d.monthly)}</b> بالشهر` : `<b class="num">${money(d.monthly)}</b> بالشهر`}</span></div>${ALL}`
+          : `<h2>السعر</h2><div class="card offer">${d.first ? `<span class="tag">خصم أول شهر</span><s class="was num">${money(d.monthly)}</s><b class="num">${money(d.first)}</b><span>أول شهر، وبعدها <b class="num">${money(d.monthly)}</b> بالشهر</span>` : `<b class="num">${money(d.monthly)}</b><span>بالشهر</span>`}</div>${ALL}`;
       }
       if (d.invite) $('#l-inv').innerHTML = gift(d.invite);
       if (d.mode === 'review') $('#l-note').textContent = 'نراجع طلبك، ويوصلك إيميل أول ما يتفعل';

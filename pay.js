@@ -37,7 +37,7 @@ window.MKPay = function (ctx) {
     const url = HOME + '?i=' + v.code, days = daysText(v.days);
     box.innerHTML = `<div class="section-h"><h2>🎁 ادعُ مطعم ثاني</h2></div><div class="card stack">
       <p style="margin:0">دز رابطك لمطعم تعرفه. أول ما يشترك، ياخذ كل واحد منكم <b>${days}</b> زيادة.</p>
-      <div class="row2"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`أستخدم مخزني لمخزن مطعمي: كل سحب يوصلني تنبيهه على الموبايل. جرّبه 5 أيام مجاناً من هذا الرابط، وإذا اشتركت تاخذ ${days} زيادة:\n${url}`)}">دزه واتساب</a><button type="button" class="btn ghost" id="p-inv-c">نسخ الرابط</button></div>
+      <div class="row2"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`أستخدم مخزني لمخزن مطعمي: كل سحب يوصلني تنبيهه على الموبايل. جرّبه 14 يوم مجاناً من هذا الرابط، وإذا اشتركت تاخذ ${days} زيادة:\n${url}`)}">دزه واتساب</a><button type="button" class="btn ghost" id="p-inv-c">نسخ الرابط</button></div>
       <div class="small muted">الكود: <b class="num" dir="ltr">${esc(v.code)}</b>${v.joined ? `<br>سجّل من دعوتك: ${v.joined === 1 ? 'مطعم واحد' : v.joined === 2 ? 'مطعمين' : `<span class="num">${v.joined}</span> ${v.joined < 11 ? 'مطاعم' : 'مطعم'}`}${v.earned ? ` · ربحت ${daysText(v.earned)}` : ' · بعدهم ما اشتركوا'}` : ''}</div></div>`;
     $('#p-inv-c').onclick = () => copy(url);
   }
@@ -50,7 +50,7 @@ window.MKPay = function (ctx) {
     try { p = await API.myPayments(id); } catch (e) { return failBox(e); }
     if (location.hash !== '#/pay' || rid() !== id) return; // طلع قبل ما توصل البيانات
     r = Object.assign(S.rest, p.sub); // ممكن التطبيق فاتح من المحفوظ والاشتراك تغير
-    const b = p.billing, plans = b?.yearly ? ['monthly', 'yearly'].filter(k => b[k]) : ['monthly'], last = p.requests[0], pend = last?.status === 'pending' ? last : null, old = p.requests.filter(x => x !== pend);
+    const b = p.billing, plans = b?.yearly ? ['yearly', 'monthly'].filter(k => b[k]) : ['monthly'], last = p.requests[0], pend = last?.status === 'pending' ? last : null, old = p.requests.filter(x => x !== pend);
     if (draft?.rid !== id) draft = { rid: id, receipt: '', ref: '', ...store.get(KEY, {}) };
     if (!plans.includes(draft.plan)) draft.plan = plans[0];
     const d = draft, days = daysLeft(r), info = (k, v) => `<div class="banner"><span class="muted">${k}</span><b>${v}</b></div>`;
@@ -75,8 +75,10 @@ window.MKPay = function (ctx) {
     }
 
     // أول شهر بسعر أقل، للي بعده ما اشترك. السيرفر هو اللي يقرر منو
-    const cost = k => k === 'monthly' && b.first || b[k], was = '<s class="was num">';
-    const price = k => !b ? '' : k === 'monthly' && b.first ? `<span>${was}${money(b.monthly)}</s></span><b class="num">${money(b.first)}</b><small class="muted">أول شهر، وبعدها <span class="num">${money(b.monthly)}</span> بالشهر</small>` : `<b class="num">${money(b[k])}</b>`;
+    const cost = k => k === 'monthly' && b.first || b[k], was = '<s class="was num">', full = b ? (b.first || b.monthly) + 11 * b.monthly : 0; // full: 12 شهر إذا يدفع شهر بشهر
+    const price = k => !b ? '' : k === 'monthly' && b.first ? `<span>${was}${money(b.monthly)}</s></span><b class="num">${money(b.first)}</b><small class="muted">أول شهر، وبعدها <span class="num">${money(b.monthly)}</span> بالشهر</small>`
+      : k === 'yearly' ? `<span>${full > b.yearly ? `${was}${money(full)}</s>` : ''}</span><b class="num">${money(b.yearly)}</b>${b.yearly_max ? `<small class="muted">${b.yearly_max > 10 ? `عرض لأول ${b.yearly_max} مطعم` : `عرض لأول ${b.yearly_max} مطاعم`}</small>` : ''}`
+      : `<b class="num">${money(b[k])}</b>`;
     $('#main').innerHTML = `<div class="stack">${status}
       ${last?.status === 'rejected' ? `<div class="note bad"><b>آخر طلب ما تأكد.</b> ${esc(last.reason || 'ما لگينا التحويل عدنا.')}<br>تأكد من التحويل ودز الطلب من جديد.</div>` : ''}
       <form class="stack steps" id="pf" novalidate>

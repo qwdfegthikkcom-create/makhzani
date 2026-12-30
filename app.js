@@ -206,7 +206,7 @@ function welcome() {
       <a class="choice" href="#/login"><div class="ic" style="background:var(--accent);color:var(--accent-ink)">${I.shield}</div><div><b>دخول المدير / صاحب المطعم</b><span>إدارة المخزن والتنبيهات والتقارير</span></div></a>
       <a class="choice" href="#/staff-login"><div class="ic" style="background:var(--brand);color:var(--brand-ink)">${I.user}</div><div><b>دخول موظف</b><span>بكود المطعم والرمز السري</span></div></a>
     </div>
-    <p class="muted small center" style="margin-top:22px">جديد؟ <a href="#/signup"><b>سجّل مطعمك وجرّبه 5 أيام مجاناً</b></a></p>
+    <p class="muted small center" style="margin-top:22px">جديد؟ <a href="#/signup"><b>سجّل مطعمك وجرّبه 14 يوم مجاناً</b></a></p>
     <div class="center">${MKI18N.button()}</div>
     <p class="muted small center" style="margin:10px 0 0"><a href="#/about">شنو هو مخزني؟</a> · <a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></p>
   </div>`;
@@ -274,7 +274,7 @@ const PHONE_BAD = 'اكتب رقم موبايلك صحيح، مثل 07701234567'
 function signupNote(el, box) {
   API.signupMode().then(m => {
     if (!el.isConnected) return;
-    if (m === 'review') { el.textContent = '5 أيام تجربة مجانية. نراجع طلبك، ويوصلك إيميل أول ما يتفعل.'; return; }
+    if (m === 'review') { el.textContent = '14 يوم تجربة مجانية. نراجع طلبك، ويوصلك إيميل أول ما يتفعل.'; return; }
     if (m !== 'closed') return;
     el.textContent = 'التسجيل مسدود هسه.';
     box.innerHTML = `<div class="note">راسلنا واتساب، ونخبرك أول ما يفتح.</div><a class="btn block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, 'هلا، أريد أسجل مطعمي بمخزني')}">واتساب</a>`;
@@ -286,7 +286,7 @@ function ownerAuth(mode) {
   $('#app').innerHTML = `<div class="auth">
     <a href="#/enter" class="icon-btn" aria-label="رجوع" style="margin-bottom:18px">${I.back}</a>
     <h1>${inv ? (sign ? 'انضم كمدير' : 'دخول المدير') : sign ? 'سجّل مطعمك' : 'دخول المدير'}</h1>
-    <p class="lead" id="a-lead">${inv ? 'عندك دعوة تصير مدير بمطعم. ' + (sign ? 'سوّ حساب بإيميلك.' : 'ادخل بحسابك حتى تقبلها.') : sign ? '5 أيام تجربة مجانية، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
+    <p class="lead" id="a-lead">${inv ? 'عندك دعوة تصير مدير بمطعم. ' + (sign ? 'سوّ حساب بإيميلك.' : 'ادخل بحسابك حتى تقبلها.') : sign ? '14 يوم تجربة مجانية، بدون أي التزام.' : 'أهلاً بيك من جديد'}</p>
     <form class="stack" id="f" novalidate>
       ${sign && !inv ? `<label class="f">اسم المطعم أو الكافيه<input class="input" id="a-rest" required maxlength="80" autocomplete="organization"></label>${phoneField()}` : ''}
       <label class="f">الإيميل<input class="input" id="a-email" type="email" required autocomplete="${sign ? 'email' : 'username'}" inputmode="email" dir="ltr" value="${sign ? '' : esc(store.get('mk-email', ''))}"></label>
@@ -450,7 +450,7 @@ function blockedScreen() {
   $('#app').innerHTML = `<div class="auth">
     <div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>
     ${st === 'pending' ? `<h1>وصل طلبك ✓</h1>
-    <p class="lead">نراجع طلب ${esc(r.name)} ونفعّله. يوصلك إيميل أول ما يتفعل، وبيومها تبدي الـ5 أيام المجانية.</p>`
+    <p class="lead">نراجع طلب ${esc(r.name)} ونفعّله. يوصلك إيميل أول ما يتفعل، وبيومها تبدي الـ14 يوم المجانية.</p>`
     : st ? `<h1>ما انقبل الطلب</h1>
     <p class="lead">ما كدرنا نفعّل ${esc(r.name)}. إذا تشوف اكو غلط، راسلنا واتساب ونراجعه وياك.</p>`
     : `<h1>دخول ${esc(r.name)} موقوف 🔒</h1>

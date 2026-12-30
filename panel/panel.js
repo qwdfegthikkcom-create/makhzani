@@ -4,8 +4,8 @@
 'use strict';
 const { FEATURES, featureOn, $, $$, esc, fmt, money, uuid, store, WHATSAPP, ago, I, toast, beep, sheet, closeSheet, confirmBox, busy, notifRow, moveRow, installCard, latin, waLink, swReady, makePush, loadScript, qrSvg, daysText } = window.UI;
 const PLANS = { trial: 'تجريبي', monthly: 'شهري', yearly: 'سنوي', lifetime: 'مدى الحياة', founder: 'عرض المؤسسين' };
-const PAID = { monthly: ['شهر', 30], yearly: ['سنة', 365] }; // السنوي انلغى، ويبقى هنا للطلبات القديمة بس
-const PRICE = [['monthly', 'سعر الشهر'], ['first', 'أول شهر للمشترك الجديد']];
+const PAID = { monthly: ['شهر', 30], yearly: ['سنة', 365] };
+const PRICE = [['monthly', 'سعر الشهر'], ['first', 'أول شهر للمشترك الجديد'], ['yearly', 'سعر السنة']];
 const day = d => new Date(d).toLocaleDateString('en-GB');
 const subText = s => `${s.is_active ? '' : '🔒 محظور · '}${PLANS[s.plan] || s.plan} لحد ${day(s.subscription_ends_at)}`;
 let on = false, email = '', unread = 0, unreadChat = 0, run = 0, loadedAt = 0, gate = 'off'; // on: داخل كإدارة، gate: 'on' إذا الرمز الثاني مفعّل
@@ -200,8 +200,9 @@ function drawHome() {
   const st = A.st, claims = A.list.filter(r => r.claim_at), waiting = A.signups.filter(r => r.state === 'pending'), refused = A.signups.filter(r => r.state === 'rejected');
   const cards = list => `<div class="grid2 grid4">${list.map(([k, t, c]) => `<div class="card stat ${c || ''}"><b class="num">${fmt(st[k])}</b><span>${t}</span></div>`).join('')}</div>`;
   const backup = backupBar(st.last_backup), late = !backupOk(st.last_backup);
+  const sold = A.list.filter(r => r.plan === 'yearly').length;
   const b = A.bill, bill = `<div class="section-h"><h2>السعر وطريقة الدفع</h2><button class="btn ghost sm" id="bill">${b ? 'تغيير' : 'اكتبهم'}</button></div>
-    ${b ? `<div class="card stack">${PRICE.filter(([k]) => b[k]).map(([k, t]) => `<div class="banner"><span>${t}</span><b class="num">${money(b[k])}</b></div>`).join('')}<div class="banner"><span>التحويل على ${esc(b.method)}</span><b class="num" dir="ltr" style="overflow-wrap:anywhere">${esc(b.account)}</b></div><div class="banner"><span>رمز QR للدفع</span><b>${b.qr ? 'موجود ✓' : 'ماكو'}</b></div></div>`
+    ${b ? `<div class="card stack">${PRICE.filter(([k]) => b[k]).map(([k, t]) => `<div class="banner"><span>${t}</span><b class="num">${money(b[k])}</b></div>`).join('')}${b.yearly && b.yearly_max ? `<div class="banner"><span>عرض السنة</span><b>${sold < b.yearly_max ? `انباع ${sold} من ${b.yearly_max}` : `خلص، انباع ${sold}`}</b></div>` : ''}<div class="banner"><span>التحويل على ${esc(b.method)}</span><b class="num" dir="ltr" style="overflow-wrap:anywhere">${esc(b.account)}</b></div><div class="banner"><span>رمز QR للدفع</span><b>${b.qr ? 'موجود ✓' : 'ماكو'}</b></div></div>`
     : '<div class="note warn">المطاعم ما تعرف السعر ولا وين تحوّل الفلوس. اكتبهم حتى يطلعون بتطبيقهم.</div>'}`;
   $('#main').innerHTML = `${late ? backup : ''}${push.banner()}
     ${waiting.length ? `<div class="section-h" style="margin-top:0"><h2>🆕 تنتظر موافقتك (${waiting.length})</h2></div><div class="stack" style="margin-bottom:14px">${waiting.map(signupCard).join('')}</div>` : ''}
@@ -327,7 +328,7 @@ function bindRestFeats(r, el) {
 /* ================= طلبات التسجيل ================= */
 const MODES = {
   review: ['ينتظر موافقتي', 'أي مطعم جديد ما يدخل إلا بعد ما تقبله. أيام التجربة تبدي من تقبله.'],
-  open: ['يدخل مباشرة', 'أي واحد يسجل يدخل ويجرب 5 أيام بدون ما ينتظرك. إذا سجلوا 20 مطعم بيوم واحد، الباقي ينتظر موافقتك.'],
+  open: ['يدخل مباشرة', 'أي واحد يسجل يدخل ويجرب 14 يوم بدون ما ينتظرك. إذا سجلوا 20 مطعم بيوم واحد، الباقي ينتظر موافقتك.'],
   closed: ['التسجيل مسدود', 'محد يگدر يسجل مطعم جديد. المطاعم الموجودة ما تتأثر.'],
 };
 function signupCard(r) {
@@ -357,6 +358,8 @@ function billSheet(b) {
   sheet(`<h3>السعر وطريقة الدفع</h3><p class="muted" style="margin-top:-4px">يطلعون لكل مدير مطعم مسجل من يضغط "السعر وطريقة الدفع".</p>
     <form class="stack" id="blf"><div class="row2"><label class="f">سعر الشهر (د.ع)<input class="input num" id="bl-m" inputmode="numeric" maxlength="15" placeholder="75000" value="${b?.monthly ? fmt(b.monthly) : ''}"></label>
       <label class="f">سعر أول شهر (د.ع)<input class="input num" id="bl-f" inputmode="numeric" maxlength="15" placeholder="فارغ إذا ماكو خصم" value="${b?.first ? fmt(b.first) : ''}"></label></div>
+      <div class="row2"><label class="f">سعر السنة (د.ع)<input class="input num" id="bl-y" inputmode="numeric" maxlength="15" placeholder="فارغ إذا ماكو سنوي" value="${b?.yearly ? fmt(b.yearly) : ''}"></label>
+      <label class="f">لأول كم مطعم؟<input class="input num" id="bl-n" inputmode="numeric" maxlength="6" placeholder="فارغ يعني للكل" value="${b?.yearly_max || ''}"></label></div>
       <label class="f">طريقة الدفع<input class="input" id="bl-w" required minlength="2" maxlength="40" placeholder="كي كارد" value="${esc(b?.method || '')}"></label>
       <label class="f">رقم التحويل<input class="input num" id="bl-a" dir="ltr" required maxlength="40" autocomplete="off" value="${esc(b?.account || '')}"></label>
       <div class="f"><b class="small">رمز QR (اختياري)</b><div id="bl-q"></div></div>
@@ -377,7 +380,7 @@ function billSheet(b) {
     drawQr();
     $('#blf', el).onsubmit = async e => {
       e.preventDefault();
-      const v = { monthly: price($('#bl-m', el).value), yearly: null, first: price($('#bl-f', el).value), method: $('#bl-w', el).value.trim(), account: latin($('#bl-a', el).value).trim(), qr };
+      const v = { monthly: price($('#bl-m', el).value), yearly: price($('#bl-y', el).value), yearly_max: price($('#bl-n', el).value), first: price($('#bl-f', el).value), method: $('#bl-w', el).value.trim(), account: latin($('#bl-a', el).value).trim(), qr };
       const prices = PRICE.filter(([k]) => v[k]).map(([k, t]) => `${t} ${money(v[k])}`).join('، ');
       if (!await confirmBox(`المطاعم يحوّلون على ${v.account}؟`, 'إي، صحيح', false, `${v.method} · ${prices || 'بدون سعر'} · ${qr ? 'ويه رمز QR' : 'بدون رمز QR'}. تأكد من الرقم زين، لأن الفلوس تروحله.`)) return billSheet(v);
       try { await API.adminSetBilling(v); toast('انحفظ ✓', 'ok'); await reload(); } catch (x) { toast(x.message, 'danger'); billSheet(v); }
@@ -438,12 +441,12 @@ async function openRest(id) {
         ${r.is_active ? '<button class="btn danger sm" id="ban">🔒 حظر المطعم</button>' : '<button class="btn sm" id="unban">🔓 فك الحظر</button>'}
       </div>
       ${d.claim ? '' : `<div class="card stack" style="margin-bottom:10px"><b>وصلتك فلوس من هذا المطعم؟</b>
-        <button class="btn sm" data-paid="monthly">استلمت شهر</button>
+        ${A.bill?.yearly || r.plan === 'yearly' ? '<div class="row2"><button class="btn sm" data-paid="monthly">استلمت شهر</button><button class="btn sm" data-paid="yearly">استلمت سنة</button></div>' : '<button class="btn sm" data-paid="monthly">استلمت شهر</button>'}
         <p class="small muted" style="margin:0">اضغط بس بعد ما تستلم الفلوس. نسألك قبل ما يتفعل.</p></div>`}
       <form class="card stack" id="dyf" style="margin-bottom:10px"><label class="f">كم يوم يدخل من اليوم؟<input class="input" id="dy" type="number" inputmode="numeric" min="0" max="3650" required placeholder="مثلاً 15"></label>
         <div class="chips">${[3, 7, 15, 30].map(n => `<button type="button" class="chip" data-dy="${n}">${n} يوم</button>`).join('')}</div>
         <button class="btn dark" id="dygo">حدد الأيام</button><p class="small muted" style="margin:0">بعد ما تخلص الأيام يشوف بياناته بس وما يسجل. حتى تمنعه من الدخول نهائياً احظره.</p></form>
-      <div class="row2" style="margin-bottom:14px"><select class="input" id="pl" aria-label="الخطة">${Object.entries(PLANS).filter(([k]) => k !== 'yearly' || r.plan === k).map(([k, v]) => `<option value="${k}" ${r.plan === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn ghost" id="plgo">تغيير الخطة فقط</button></div>
+      <div class="row2" style="margin-bottom:14px"><select class="input" id="pl" aria-label="الخطة">${Object.entries(PLANS).filter(([k]) => k !== 'yearly' || r.plan === k || A.bill?.yearly).map(([k, v]) => `<option value="${k}" ${r.plan === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn ghost" id="plgo">تغيير الخطة فقط</button></div>
       <div class="list" style="margin-bottom:14px"><details class="fold" id="rf"><summary><div class="main"><b>الميزات</b><span id="rf-s">${restSum(r.features_off)}</span></div></summary><div id="rf-l">${restFeats(r.features_off)}</div></details></div>
       ${d.history.length ? `<h3 style="font-size:16px">تغييرات الاشتراك</h3>
       <div class="list" style="margin-bottom:12px">${d.history.map((h, i) => `<div class="row" style="cursor:default"><div class="main"><b>${esc(subText(h.after))}</b><span>كان: ${esc(subText(h.before))}</span><span>${ago(h.created_at)}</span></div><button class="btn ghost sm" data-undo="${i}">رجّعه</button></div>`).join('')}</div>` : ''}

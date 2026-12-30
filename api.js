@@ -354,7 +354,7 @@
     async removeMember(rid, uid) { ok(await sb.rpc('owner_remove_member', { p_restaurant_id: rid, p_user_id: uid })); },
     async setMyName(rid, name) { ok(await sb.rpc('my_display_name_set', { p_restaurant_id: rid, p_name: name })); },
 
-    async billing() { return ok(await sb.rpc('billing_info')); }, // {monthly, yearly, method, account, qr?} أو null
+    async billing() { return ok(await sb.rpc('billing_info')); }, // {monthly, yearly, yearly_max?, first?, method, account, qr?} أو null
     async myPayments(rid) { return ok(await sb.rpc('owner_payments', { p_restaurant_id: rid })); }, // { billing, sub, requests }
     async reportPayment(rid, plan, ref, receipt) { ok(await sb.rpc('owner_report_payment', { p_restaurant_id: rid, p_plan: plan, p_ref: ref || null, p_receipt: receipt || null })); },
     async cancelPayment(id) { ok(await sb.rpc('owner_cancel_payment', { p_id: id })); },
@@ -371,7 +371,7 @@
     async adminRestaurants() { return ok(await sb.rpc('admin_restaurants')); },
     async adminProblems() { return ok(await sb.rpc('admin_problems')); },
     async adminDetail(rid) { return ok(await sb.rpc('admin_restaurant_detail', { p_restaurant_id: rid })); },
-    async adminSetBilling(b) { return ok(await sb.rpc('admin_set_billing', { p_monthly: b.monthly, p_yearly: b.yearly, p_method: b.method, p_account: b.account, p_qr: b.qr ?? '', p_first: b.first || 0 })); },
+    async adminSetBilling(b) { return ok(await sb.rpc('admin_set_billing', { p_monthly: b.monthly, p_yearly: b.yearly, p_method: b.method, p_account: b.account, p_qr: b.qr ?? '', p_first: b.first || 0, p_yearly_max: b.yearly_max || 0 })); },
     async adminSetSub(rid, p) {
       return ok(await sb.rpc('admin_set_subscription', { p_restaurant_id: rid, p_plan: p.plan ?? null, p_add_days: p.add_days ?? null, p_days: p.days ?? null, p_ends_at: p.ends_at ?? null, p_is_active: p.is_active ?? null, p_block_reason: p.block_reason ?? null }));
     },
