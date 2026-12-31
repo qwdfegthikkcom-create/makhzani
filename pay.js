@@ -37,7 +37,7 @@ window.MKPay = function (ctx) {
     const url = HOME + '?i=' + v.code, days = daysText(v.days);
     box.innerHTML = `<div class="section-h"><h2>🎁 ادعُ مطعم ثاني</h2></div><div class="card stack">
       <p style="margin:0">دز رابطك لمطعم تعرفه. أول ما يشترك، ياخذ كل واحد منكم <b>${days}</b> زيادة.</p>
-      <div class="row2"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`أستخدم مخزني لمخزن مطعمي: كل سحب يوصلني تنبيهه على الموبايل. جرّبه 14 يوم مجاناً من هذا الرابط، وإذا اشتركت تاخذ ${days} زيادة:\n${url}`)}">دزه واتساب</a><button type="button" class="btn ghost" id="p-inv-c">نسخ الرابط</button></div>
+      <div class="row2"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`أستخدم مخزني لمخزن مطعمي: كل سحب يوصلني تنبيهه على الموبايل. جرّبه 5 أيام مجاناً من هذا الرابط، وإذا اشتركت تاخذ ${days} زيادة:\n${url}`)}">دزه واتساب</a><button type="button" class="btn ghost" id="p-inv-c">نسخ الرابط</button></div>
       <div class="small muted">الكود: <b class="num" dir="ltr">${esc(v.code)}</b>${v.joined ? `<br>سجّل من دعوتك: ${v.joined === 1 ? 'مطعم واحد' : v.joined === 2 ? 'مطعمين' : `<span class="num">${v.joined}</span> ${v.joined < 11 ? 'مطاعم' : 'مطعم'}`}${v.earned ? ` · ربحت ${daysText(v.earned)}` : ' · بعدهم ما اشتركوا'}` : ''}</div></div>`;
     $('#p-inv-c').onclick = () => copy(url);
   }

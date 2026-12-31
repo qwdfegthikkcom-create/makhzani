@@ -47,7 +47,7 @@ window.MKLanding = function (ctx) {
 
   const ALL = '<p class="muted small">كلشي داخل بالسعر: كل المميزات، والمخازن الثلاثة، وبدون حد لعدد الموظفين.</p>';
   function page() {
-    const cta = (cls = '') => `<a class="btn ${cls}" data-cta href="#/signup">جرّبه 14 يوم مجاناً</a>`;
+    const cta = (cls = '') => `<a class="btn ${cls}" data-cta href="#/signup">جرّبه 5 أيام مجاناً</a>`;
     $('#app').innerHTML = `<div class="land">
       <header class="land-top"><div class="brandline"><div class="logo-mark">م</div><b>مخزني</b></div>${MKI18N.button()}<a class="btn sm" href="#/enter">دخول إلى مخزني</a></header>
       <section class="land-hero"><div>
@@ -64,7 +64,7 @@ window.MKLanding = function (ctx) {
       <section class="land-box"><h2>شلون تبدي</h2><ol class="land-steps">${STEPS.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('')}</ol></section>
       <section class="land-box" id="l-price" hidden></section>
       <section class="land-box"><h2>أسئلة تتكرر</h2><div class="list">${FAQ.map(([q, a]) => `<details class="fold"><summary><b>${q}</b></summary><p>${a}</p></details>`).join('')}</div></section>
-      <section class="land-end"><h2>جرّبه بمطعمك</h2><p>14 يوم مجاناً، وإذا ما عجبك تتركه.</p>${cta('block')}<a class="btn ghost block" href="#/demo">شوف مثال قبل ما تسجل</a><a class="btn ghost block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, ask)}">اسألنا واتساب</a></section>
+      <section class="land-end"><h2>جرّبه بمطعمك</h2><p>5 أيام مجاناً، وإذا ما عجبك تتركه.</p>${cta('block')}<a class="btn ghost block" href="#/demo">شوف مثال قبل ما تسجل</a><a class="btn ghost block" target="_blank" rel="noopener" href="${waLink(WHATSAPP, ask)}">اسألنا واتساب</a></section>
       <footer class="small muted center"><a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></footer></div>`;
     window.scrollTo(0, 0);
     const box = $('.land');
