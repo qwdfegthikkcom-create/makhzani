@@ -54,10 +54,59 @@
   }
   window.MKCost = { factor, unitsOf, calc, byName };
 
+  /* ---------- تحضير المطبخ: ينكتب وزن المادة الأساسية، والمكونات تنحسب بنفس النسبة وتنقص من المخزن ---------- */
+  // api.plan(وزن) يرجع المعاينة من السيرفر بدون ما يكتب، api.commit(وزن، رقم المحاولة) يسجل التحضير
+  window.MKPrep = function (ctx) {
+    const { esc, fmt, sheet, closeSheet, toast, uuid } = ctx;
+    function box(el, api) {
+      const q = s => el.querySelector(s), cid = uuid(); // نفس المحاولة برقم واحد: لو النت قطع وضغط مرة ثانية ما ينخصم مرتين
+      let timer = 0, seq = 0, plan = null, saving = false;
+      const show = html => { q('#pb-plan').innerHTML = html; };
+      const err = e => { plan = null; q('#pb-go').disabled = true; show(`<div class="note bad">${esc(e.message)}</div>`); };
+      const paint = p => {
+        plan = p.lines.length ? p : null;
+        q('#pb-go').disabled = !plan || saving;
+        show(!plan ? '' : `<div class="card banner"><span>يطلع تقريبا</span><b class="num">${fmt(p.est)} صحن</b></div>
+          <div class="list">${p.lines.map(l => `<div class="row" style="cursor:default"><div class="main"><b>${esc(l.name)}</b></div><div class="end"><b class="num">${fmt(l.qty)} ${esc(l.unit)}</b></div></div>`).join('')}</div>
+          <p class="small muted" style="margin:0">هاي الكميات راح تنقص من المخزن</p>`);
+      };
+      const run = async () => {
+        const v = +q('#pb-q').value, my = ++seq;
+        if (!(v > 0)) { plan = null; q('#pb-go').disabled = true; show(''); return; }
+        try { const p = await api.plan(v); if (my === seq) paint(p); } catch (e) { if (my === seq) err(e); }
+      };
+      q('#pb-q').oninput = () => { clearTimeout(timer); timer = setTimeout(run, 300); };
+      api.plan(null).then(p => {
+        q('#pb-lbl').textContent = `كم استعملت من ${p.base.name}؟ (${p.base.unit})`;
+        q('#pb-hint').textContent = `الوصفة فيها ${fmt(p.base.qty)} ${p.base.unit} من ${p.base.name}. اكتب الوزن اللي وزنته الحين، والمكونات الثانية تتعدل بنفس النسبة.`;
+        q('#pb-q').disabled = false;
+      }).catch(err);
+      q('#pb-go').onclick = async () => {
+        const v = +q('#pb-q').value;
+        if (!plan || !(v > 0) || saving) return;
+        saving = true; q('#pb-go').disabled = true; q('#pb-e').innerHTML = '';
+        try {
+          const r = await api.commit(v, cid);
+          closeSheet();
+          toast(r.request ? 'طلبك وصل للمدير. ما ينقص من المخزن إلا بعد ما يوافق' : r.duplicate ? 'هذا التحضير انسجل قبل' : 'تم التحضير، المكونات نقصت من المخزن');
+        } catch (e) { saving = false; q('#pb-go').disabled = false; q('#pb-e').innerHTML = `<div class="note bad">${esc(e.message)}</div>`; }
+      };
+    }
+    return {
+      open(title, api) {
+        sheet(`<h3>تحضير ${esc(title)}</h3><p class="muted" style="margin-top:-4px" id="pb-hint">لحظة…</p>
+          <label class="f"><span id="pb-lbl">كم استعملت؟</span><input class="input num" id="pb-q" type="number" inputmode="decimal" min="0" step="any" placeholder="0" disabled></label>
+          <div id="pb-plan"></div><div id="pb-e"></div>
+          <button class="btn block" id="pb-go" disabled>سجّل التحضير</button>`, el => box(el, api));
+      },
+    };
+  };
+
   /* ---------- الصفحات ---------- */
   window.MKRecipes = function (ctx) {
     const { on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS } = ctx;
     const costOf = r => calc(r, S.items, itemCost);
+    const MKP = window.MKPrep({ esc, fmt, sheet, closeSheet, toast, uuid });
     const state = c => c.missing.length ? ['warn', 'ناقصة'] : c.unpriced.length ? ['', 'بدون كلفة'] : !c.sell ? ['', 'بدون سعر بيع'] : c.profit < 0 ? ['bad', 'خسارة'] : [c.pct < 50 ? 'warn' : 'ok', `ربح ${c.pct}%`];
     // اللي يحتاج انتباه يطلع أول: الخسارة، بعدها الناقصة، بعدها الأقل ربح
     const rank = c => c.missing.length ? -2 : c.unpriced.length || !c.sell ? -1 : c.profit < 0 ? -3 : c.pct;
@@ -182,6 +231,7 @@
         const draw = () => {
           $('#main').innerHTML = `<form id="rf" novalidate><fieldset class="stack plain" ${ro ? 'disabled' : ''}>
             <div class="hero" id="r-top"></div>
+            ${isNew || ro || S.demo ? '' : '<button type="button" class="btn ghost block" id="r-prep">حضّر منها الحين</button>'}
             <label class="f">اسم الأكلة<input class="input" id="r-n" maxlength="60" value="${esc(d.name)}"></label>
             <div class="row2"><label class="f">سعر البيع بالدينار<input class="input num" id="r-s" type="number" inputmode="numeric" min="0" step="any" value="${esc(d.sell_price)}"></label>
               <label class="f">المقادير تكفي كم صحن؟<input class="input num" id="r-p" type="number" inputmode="decimal" min="0" step="any" value="${esc(d.portions)}"></label></div>
@@ -195,6 +245,10 @@
             ${ro ? '' : `<button class="btn block" id="r-go">حفظ</button><button type="button" class="btn ghost block" id="r-del">${isNew ? 'مسح اللي كتبته' : 'حذف الأكلة'}</button>`}</fieldset></form>`;
           totals();
           if (ro) return;
+          if (!isNew && !S.demo) $('#r-prep').onclick = () => MKP.open(got[0].name, {
+            plan: b => API.prepPlan(rid(), id, b),
+            commit: (b, cid) => API.prepSave(rid(), id, b, cid),
+          });
           for (const [sel, k] of [['#r-n', 'name'], ['#r-s', 'sell_price'], ['#r-p', 'portions'], ['#r-note', 'note']]) $(sel).oninput = e => { d[k] = e.target.value; totals(); };
           $$('[data-qty]').forEach(e => e.oninput = () => { d.lines[+e.dataset.qty].qty = e.value; totals(); });
           $$('[data-name]').forEach(e => {

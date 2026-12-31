@@ -217,6 +217,9 @@
       return ok(await sb.rpc('owner_save_recipe', { p_restaurant_id: rid, p_id: r.id, p_name: r.name, p_sell_price: r.sell_price, p_portions: r.portions, p_lines: r.lines, p_note: r.note || '' }));
     },
     async deleteRecipe(rid, id) { ok(await sb.from('recipes').delete().eq('restaurant_id', rid).eq('id', id)); },
+    // تحضير المطبخ: المعاينة ما تكتب، والحفظ ينقص المكونات بنفس النسبة
+    async prepPlan(rid, recipeId, base) { return ok(await sb.rpc('owner_prep', { p_restaurant_id: rid, p_recipe_id: recipeId, p_base: base, p_commit: false })); },
+    async prepSave(rid, recipeId, base, clientId) { return ok(await sb.rpc('owner_prep', { p_restaurant_id: rid, p_recipe_id: recipeId, p_base: base, p_commit: true, p_client_id: clientId })); },
     // آخر أسعار شراء المادة، من الأحدث
     async itemPrices(rid, itemId, limit = 8) {
       return ok(await sb.from('purchase_lines').select('invoice_id, qty, unit_cost, prev_cost, currency, purchase_invoices!inner(invoice_date, created_at, suppliers(name))')
@@ -435,6 +438,9 @@
     },
     async staffStoreMove(token, m, note) { return ok(await sb.rpc('staff_store_move', { p_token: token, p_item_id: m.item_id, p_to: m.to, p_qty: +m.qty, p_note: note || null, p_client_id: m.client_id })); },
     async staffSales(token) { return ok(await sb.rpc('staff_sales', { p_token: token })); },
+    // تحضير المطبخ: المعاينة ما تكتب، والحفظ ينقص المكونات. الموظف اللي لازم يسأل يصير طلب
+    async staffPrepList(token) { return ok(await sb.rpc('staff_prep_list', { p_token: token })); },
+    async staffPrep(token, recipeId, base, commit, clientId) { return ok(await sb.rpc('staff_prep', { p_token: token, p_recipe_id: recipeId, p_base: base, p_commit: !!commit, p_client_id: clientId || null })); },
     async staffSale(token, m, late) {
       return ok(await sb.rpc('staff_record_sale', {
         p_token: token, p_lines: m.lines, p_sold_on: m.day, p_client_id: m.client_id, p_counted: !!m.counted, p_waste: m.waste || null,

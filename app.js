@@ -1448,10 +1448,32 @@ const staffPush = makePush({
 });
 const canHear = () => { const x = MKS.staffInfo(); return !!(x?.ask || x?.count); }; // اللي ما يدز شي للمدير ما يجيه جواب
 const redrawStaff = () => { if (S.staff && ($('.tiles') || $('#sc-mine')) && document.activeElement?.id !== 'q') staffHome.redraw?.(); };
+// تحضير المطبخ: الموظف يختار الأكلة ويكتب وزن الأساس. اللي ما يگدر يحضر بدون موافقة يصير طلبه للمدير
+async function staffPrep() {
+  const wrap = call => (...a) => call(...a).catch(e => { if (e.expired) staffExpired(); throw e; });
+  let list;
+  try { list = await wrap(() => API.staffPrepList(S.staff.token))(); } catch (e) { if (!S.staff) return; $('#main').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  if (!S.staff || location.hash !== '#/s/prep') return;
+  if (!list.length) { $('#main').innerHTML = '<div class="card empty">المدير بعده ما كاتب أكلات. بلّغه يكتبها بصفحة الوصفات.</div>'; return; }
+  $('#main').innerHTML = `<div class="stack"><p class="muted" style="margin:0">اختار الأكلة، واكتب وزن المادة الأساسية اللي استعملتها. الباقي ينحسب لحاله وينقص من المخزن.</p>
+    <div class="list">${list.map(r => `<button class="row" data-pr="${r.id}" style="cursor:pointer"><div class="main"><b>${esc(r.name)}</b></div></button>`).join('')}</div></div>`;
+  $$('[data-pr]').forEach(b => b.onclick = () => {
+    const r = list.find(x => x.id === b.dataset.pr);
+    MKP.open(r.name, {
+      plan: wrap(bs => API.staffPrep(S.staff.token, r.id, bs, false)),
+      commit: wrap((bs, cid) => API.staffPrep(S.staff.token, r.id, bs, true, cid)),
+    });
+  });
+}
 async function staffHome(args) {
   const sub = args[0];
   // canAdd: المدير فتحله يستلم ويضيف مواد جديدة
   const roleIn = S.staff.role === 'storekeeper', canAdd = () => !!MKS.staffInfo()?.receive, mine = () => MKS.staffInfo()?.my_stores || [];
+  if (sub === 'prep') {
+    $('#app').innerHTML = `<div class="shell" style="padding-bottom:calc(30px + var(--safe-b))"><header class="topbar"><a class="icon-btn" href="#/s" aria-label="رجوع">${I.back}</a><div class="title"><b>تحضير المطبخ</b><span>${esc(S.staff.name)}</span></div></header><main id="main"><div class="empty">لحظة…</div></main></div>`;
+    window.scrollTo(0, 0);
+    return staffPrep();
+  }
   if (['sale', 'waste', 'count'].includes(sub)) {
     const w = sub === 'waste', count = sub === 'count';
     wedgeFn = count ? c => { if (S.mode === 'staff' && !$('.backdrop')) CN.find(c); } : null; staffHome.redraw = count ? CN.drawMine : null;
@@ -1504,6 +1526,7 @@ async function staffHome(args) {
       ${left > 0 ? `<div class="note ok banner" id="ub"><span>آخر شي سجلته:<br><b>${esc(lastMove.text)}</b></span><button type="button" class="btn ghost sm">الغيه</button></div>` : ''}
       ${bell ? `<div id="sp">${staffPush.banner().replace('margin-bottom:12px', '')}<button type="button" class="link" id="sp-no">مو هسه</button></div>` : ''}
       ${top.length > 1 ? `<div class="row2">${top.join('')}</div>` : top.join('')}
+      ${info ? '<a class="btn ghost block" href="#/s/prep">تحضير المطبخ</a>' : ''}
       <button class="btn block scan-big" id="sscan">📷 مسح QR</button>
       <div class="seg">${types.map(t => `<button class="${t} ${sType === t ? 'on' : ''}" data-t="${t}">${t === 'out' && RQ.asks() ? 'طلب' : typeName(t)}</button>`).join('')}</div>
       ${ask ? RQ.mine() : ''}
@@ -1794,6 +1817,7 @@ window.MKPurchases({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store,
 
 /* ================= الوصفات وكلفة الأكل (recipes.js) ================= */
 window.MKRecipes({ on, $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, itemForm, saveFile, fileName, UNITS });
+const MKP = window.MKPrep({ esc, fmt, sheet, closeSheet, toast, uuid });
 
 /* ================= المبيعات (sales.js) ================= */
 const MKS = window.MKSales({ $, $$, S, API, routes, I, esc, fmt, money, uuid, store, rid, go, shell, sheet, closeSheet, confirmBox, busy, toast, failBox, canWrite, itemCost, loadItems, saveFile, fileName,
