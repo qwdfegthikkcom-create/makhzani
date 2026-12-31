@@ -438,7 +438,7 @@
         if (d === 2) { at(1, 3, 10); go(ali, hen, 2); } // خارج الدوام
         at(d - 1, 0, 5);
         const s = profitOf(addDays(day(), -1), addDays(day(), -1)), top = db.sales[db.sales.length - 1].lines.slice(0, 3);
-        notify('summary', 'info', '🌙 ملخص أمس: بعت ' + money(s.sales), `الربح ${money(s.gross)} بعد كلفة المكونات\nالأكثر بيعاً: ${top.map(l => `${l.name} ×${l.qty}`).join('، ')}`);
+        notify('summary', 'info', '🌙 ملخص أمس: بعت ' + money(s.sales), `${s.net < 0 ? 'خسارة' : 'الربح'} ${money(Math.abs(s.net))} بعد كلفة المكونات والتالف والمصاريف\nالأكثر بيعاً: ${top.map(l => `${l.name} ×${l.qty}`).join('، ')}`);
       }
       // شغل اليوم: قبل كم دقيقة من هسه
       const ago = min => { clock = start.getTime() - min * 6e4; };
